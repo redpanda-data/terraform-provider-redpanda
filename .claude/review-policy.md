@@ -12,27 +12,59 @@ Lines the diff did not touch are in scope when they sit in a function the diff d
 
 ## Finder angles
 
-Each angle is one finder, run independently. No angle's conclusion suppresses another's. A line that two angles reach by different routes keeps both entries until dedup.
+Each angle is one finder, run independently. No angle's conclusion suppresses another's. A line that two angles reach by different routes keeps both entries until dedup, and the entry that survives dedup carries the name of every angle that raised it.
 
-Generic:
+### Roster
+
+This table is the only place an angle's trigger, tier, and category are stated. The skill reads them from here: the trigger decides whether the angle runs, the tier selects the finder's model, and the category selects the verifier's model and the rank. Adding an angle is one row here and one definition below.
+
+| Angle | Runs when | Tier | Category |
+|---|---|---|---|
+| A. Hunk read | always | generic | `correctness` |
+| B. Removed behaviour | always | generic | `correctness` |
+| C. Callers and callees | always | generic | `correctness` |
+| D. Language and framework pitfalls | always | generic | `correctness` |
+| E. Wrappers and adapters | the diff adds or changes a wrapper, adapter, or pool around another type | generic | `correctness` |
+| F. Schema contract | a `schema.yaml`, a `*_gen.go`, or a hand-written resource, datasource, action, or provider schema changes | repo | `schema-contract` |
+| G. Fakes and fixtures | anything under `internal/testutil/` or any `*_test.go` changes | repo | `fakes-fixtures` |
+| H. External contracts and environment | the diff touches environment variables, credentials, HTTP or gRPC clients, retries, timeouts, or a cloud SDK | repo | `external-contract` |
+| I. Stated versus actual behaviour | always | repo | `stated-behaviour` |
+| J. Fake parity | anything under `internal/testutil/mock/fakes/` changes, or a resource's or datasource's `schema.yaml`, hand-written CRUD, plan modifiers, or model conversion changes | repo | `fakes-fixtures` |
+| S. Security | always | repo | `security` |
+| Conventions | always | cleanup | `conventions` |
+| Cleanup | always | cleanup | `reuse`, `simplification`, `efficiency`, `altitude` |
+
+"Runs when" is judged from the changed-file list and the diff, so that no agent is spent on an angle with nothing to examine. J's trigger includes resource changes that leave the fake alone because the fake for that resource is then the oracle the change is tested against. S has no trigger because a credential sink arrives inside changes that are about something else: a test lane, a task file, a log line.
+
+The correctness categories are `correctness`, `schema-contract`, `fakes-fixtures`, `external-contract`, `stated-behaviour`, `security`, and `secrets` (the mechanical pre-check below). The cleanup categories are `conventions`, `reuse`, `simplification`, `efficiency`, and `altitude`.
+
+### Generic
 
 - **A. Hunk read.** Every hunk, line by line, then the whole function around it. For each line: which input, state, ordering, or platform makes it wrong? A condition that is inverted or tests the wrong thing, a boundary off by one, nil dereference on a path the surrounding code shows is reachable, swallowed errors, wrong variable after copy-paste, a check against zero that should be a check for absence.
 - **B. Removed behaviour.** For every deleted or replaced line, name the invariant it enforced and find where the new code re-establishes it. A guard, an error path, a validation, or a test with no successor is a candidate.
 - **C. Callers and callees.** For every changed function, find its callers and check each against the new precondition, return shape, error, or ordering. Then check the callees: does another change in the same diff make a call unsafe?
 - **D. Language and framework pitfalls.** Go: nil-map write, loop-variable capture, shadowed `err`, pointer to range variable, mutex scope. terraform-plugin-framework: `ValueBool()`/`ValueString()` on an unknown value return the zero value, so a flag fed from another resource's output is silently false at plan time; `Read` has no config, only prior state; `Configure` runs during validate with nil `ProviderData`; a plan modifier runs only on configs the validators accept; `UseStateForUnknown` carries stale values after a replace.
 - **E. Wrappers and adapters.** A new or changed type that wraps another (connection pool, client wrapper, retrying transport, logging writer) forwards every method the callers use and delegates to the inner value rather than reaching back through a global or a registry.
-- **Reuse.** Code that rebuilds a helper the repo already has. Name the helper.
-- **Simplification.** Derivable state, near-duplicate copies, dead code left behind, nesting that a guard clause removes. Name the simpler form.
-- **Efficiency.** Repeated I/O, sequential work that is independent, blocking work added to provider startup or to every Configure. Name the cheaper form.
-- **Altitude.** A special case layered on shared code where a change to the mechanism would have fixed the class. Name the deeper fix.
-- **Conventions.** A `CLAUDE.md` rule the diff breaks, with the rule and the line both quoted. No preferences the files do not state. The personal `~/.claude/CLAUDE.md` is out of scope: a committed review must not depend on one maintainer's private rules.
 
-Repo-specific:
+### Repo-specific
 
 - **F. Schema contract.** For every attribute the diff adds or changes, open the proto in `../cloudv2` or `../console` and compare the read, create, and update messages: writability comes from the write shapes, not from the field name or `field_behavior`. Open the resource's public API read mapper (`../cloudv2/apps/public-api-go/internal/services/<service>/v1/mapper.go`) for every nested message: one the mapper builds unconditionally is always present on read, so its attribute is Required or Optional+Computed, never plain Optional. Mappers differ per resource for the same message; check the one for the resource in the diff. `oneof` arms are not `Computed` when the user picks them. `RequiresReplace` is present exactly on create-only fields. A retired nested attribute keeps a deprecated tombstone that fails at plan (see `internal/schemagen/CLAUDE.md`).
 - **G. Fakes and fixtures.** For every change under `internal/testutil/mock/fakes/`, compare what the fake stores and returns against the read mapper field by field: a fake that echoes the create request where the control plane synthesizes a status block, a default, or an unconditional nested message lets a broken provider pass. A fake that rejects what the backend accepts, or accepts what it rejects, is a candidate. For every test change, ask what state the fixture models and whether production can produce it. A diagnostic an earlier gate makes unreachable is a candidate: it reads as coverage. A deleted or skipped test is a candidate unless the change explains it.
 - **H. External contracts and environment.** The provider is correct only relative to systems it does not own. For auth and cloud-credential changes: the semantics of the Terraform provider users run alongside (azurerm, google, aws) for the same environment variables, including precedence between the two naming families and what a managed runtime injects (AKS workload-identity webhook, GitHub Actions OIDC endpoints, Cloud Shell). For tags, status fields, and defaults: what the control plane has started writing since the branch was cut (`git log` in `../cloudv2` on the mapper and service). For retries and timeouts: what the backend returns in the failure mode being handled. Fetch the upstream source with `curl -s` against the raw GitHub file and quote it; a claim about another system's behaviour without a quote is PLAUSIBLE at best.
 - **I. Stated versus actual behaviour.** Every promise in the diff is a claim to test: template and docs text, schema descriptions, error and diagnostic messages, comments, commit bodies, and the PR description. Trace each promise to the code path that honours it, and name the configuration or environment where it does not hold.
+- **J. Fake parity.** The fake is the control plane for every integration test, so a change is only as proven as the fake is faithful. G judges what the diff did to the fake; J judges the fake the change relies on, whether or not the diff touched it. For every RPC the changed resource calls (create, read, update, delete, list), walk the real request path in `../cloudv2` or `../console` end to end (public API service and mapper, then the control-plane defaulter and validators) and compare it with the fake's handler, on create and on update separately. Report each divergence in either direction: a default or derived value the backend computes and the fake echoes or omits; a request the backend rejects and the fake accepts, or the reverse; a request the backend accepts and silently changes, which the fake rejects or stores verbatim; an error with a different gRPC code or message; a validation the backend runs before persisting that the fake runs after mutating its stored record; a rule gated on an organization feature flag or permission that the fake keys on something else or has no knob for; update-mask semantics, including what an unset or zero value under the mask does. Name the backend state a `Seed`-style shortcut skips. Quote the backend `file:line` and the fake `file:line` for each, say which commit of the backend was read against the pin in `internal/buf_dependencies.yaml`, and say for each whether a broken provider would pass or a correct provider would fail.
+- **S. Security.** The provider carries credentials for the control plane and three clouds, and its CI holds the same ones, so follow each secret to where it lands. For every value the diff reads, passes, or stores that is a credential (client secret, bearer or agent token, password, private key, service-account JSON, licence, signing key), list its sinks and report each one a third party can observe. Sinks: a command line (a `-var`, a flag, a Taskfile `{{.VAR}}` template, which Task echoes after expansion; Terraform logs its own `CLI args` under `TF_LOG`); a log at any level, including `tflog` fields, forwarded plugin or subprocess output, and an error or diagnostic that formats a request, a config struct, or a URL carrying userinfo or a query token; Terraform state and plan (an attribute holding a secret without `Sensitive`, or a sensitive value copied into an ID, a non-sensitive attribute, or an output); a file (temp file, cache, artifact, golden, test log) and its mode; a CI step (`TF_LOG`, `set -x`, `env`, or a debug flag in a step that holds credentials; Buildkite redacts by variable name only and never redacts artifacts). Then the paths around the secret: a bearer token sent to a host taken from config, state, or a server response rather than the configured endpoint; TLS verification or a credential check weakened or made skippable; user or server input reaching `exec`, a shell string, a file path, or a template unescaped; a fake that returns what the backend masks, or ignores the bearer. Then what the change trusts: a new or moved dependency, a `replace`, an unpinned CI plugin, image, or download with no checksum, `curl | sh`, a release or signing step and the labels that trigger it; a widened grant under `.claude/` (tool allowlists, hooks, settings) or a CI permission. Real organization, cluster, subscription, or account identifiers and emails in tests, fixtures, examples, or docs. Whether credential precedence matches the other providers is angle H; this angle asks who else can read or use the secret. Report by path and line, never by value.
+
+### Cleanup
+
+- **Conventions.** A `CLAUDE.md` rule the diff breaks, with the rule and the line both quoted. No preferences the files do not state. The personal `~/.claude/CLAUDE.md` is out of scope: a committed review must not depend on one maintainer's private rules.
+- **Cleanup.** One pass for what the change costs to keep. Each candidate takes one of four categories, names the replacement, and states the cost in terms of what a maintainer or a user pays; a cost that cannot be stated that way is not a candidate.
+  - `reuse`: code that rebuilds a helper the repo already has. Name the helper and its path.
+  - `simplification`: derivable state, near-duplicate copies, dead code left behind, nesting that a guard clause removes. Name the simpler form.
+  - `efficiency`: repeated I/O, sequential work that is independent, blocking work added to provider startup or to every Configure. Name the cheaper form.
+  - `altitude`: a special case layered on shared code where a change to the mechanism would have fixed the class. Name the deeper fix.
+
+  When the code being weighed can also fail or change behaviour, report that as a `correctness` candidate and let the verifier judge it. Work done eagerly for a path the user disabled is the usual case: it reads as a small allocation and it is a new way for the disabled path to error.
 
 ## Mechanical pre-check
 
@@ -40,7 +72,7 @@ Before any angle runs, the orchestrator lists the changed files and `git ls-file
 
 ## Verification
 
-Candidates pointing at the same line and mechanism are deduplicated; whichever entry has the sharper scenario survives. Each survivor goes to one verifier, which returns exactly one verdict:
+Candidates pointing at the same line and mechanism are deduplicated; whichever entry has the sharper scenario survives, with the angles of the entries it absorbed. Each survivor goes to one verifier, which returns exactly one verdict:
 
 - **CONFIRMED.** The verifier names the state under which it fires and what goes wrong, and quotes the line. Reproducing it by running code (a scratch `go test`, `go run`, or an integration-tier run) is the strongest form and is recorded with the command.
 - **PLAUSIBLE.** The mechanism is real; the trigger depends on timing, environment, or configuration the verifier could not pin down. The verdict names the observation that would settle it.
@@ -50,12 +82,18 @@ PLAUSIBLE is the default whenever the state can occur in practice: a race, a nil
 
 Reading the code carefully is not verification of a semantic claim about a framework or an external system. A claim that a framework method behaves some way is CONFIRMED by running it or quoting its source, not by reasoning about it.
 
+A disclosure claim is CONFIRMED by quoting the line that prints the value, or by running the path with a canary string in place of the secret and finding the canary in the output. Never with a real credential.
+
 ## Ranking and filters
 
-Secrets first. Then correctness (A to E, F, G, H, I) over conventions over cleanup (reuse, simplification, efficiency, altitude). Within a group, by blast radius: silent wrong state or data loss, then a failed apply, then a wrong plan or diagnostic, then everything else.
+Secrets first. Then the correctness categories over `conventions` over the other cleanup categories. Within a group, by blast radius: a disclosed or misdirected credential, then silent wrong state or data loss, then a failed apply, then a wrong plan or diagnostic, then everything else.
 
 Drop only: duplicates, REFUTED verdicts, style preferences no file states, and behaviour changes the PR description declares as intended. Something the linter or `task docs` would also catch still stands if it is a real defect; note the gate that would have caught it.
 
 ## Report
 
-The orchestrator reports through the `ReportFindings` tool, one call, most severe first: `file`, `line`, `summary` (one sentence, the defect), `short_summary` (at most 60 characters, the claim only), `failure_scenario` (inputs and state, then the wrong outcome; for cleanup, the concrete cost), `category` (`correctness`, `schema-contract`, `fakes-fixtures`, `external-contract`, `stated-behaviour`, `conventions`, `reuse`, `simplification`, `efficiency`, `altitude`, `secrets`), and `verdict`. Paths are repo-relative. After the call, the reply restates each finding on one line as `path:line, summary`, and names the level the review ran at. No praise, no summary of what the PR does, no list of things found clean: a clean list established by reading certifies nothing. An empty review is reported as an empty findings call.
+The orchestrator reports through the `ReportFindings` tool, one call, most severe first: `file`, `line`, `summary` (one sentence, the defect), `short_summary` (at most 60 characters, the claim only), `failure_scenario` (inputs and state, then the wrong outcome; for cleanup, the concrete cost), `category` (one from the roster, or `secrets`), and `verdict`. Paths are repo-relative.
+
+After the call, the reply restates each finding on one line as `path:line, summary [angles]`, where the bracket lists every angle that raised it, and names the level the review ran at. It closes with one line of counts: finders run, raw candidates, candidates after dedup, kept, refuted. The angles and the counts are what show whether an angle earns its agent, so a report without them is incomplete.
+
+No praise, no summary of what the PR does, no list of things found clean: a clean list established by reading certifies nothing. An empty review is reported as an empty findings call plus the counts line.
