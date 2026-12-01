@@ -1,7 +1,12 @@
+# An empty google_credentials_base64 leaves credentials null, so the google
+# provider uses GOOGLE_OAUTH_ACCESS_TOKEN, else the first of GOOGLE_CREDENTIALS,
+# GOOGLE_CLOUD_KEYFILE_JSON and GCLOUD_KEYFILE_JSON set in the environment, and
+# otherwise Application Default Credentials, such as those
+# `gcloud auth application-default login` writes.
 provider "google" {
   project     = var.project_id
   region      = var.region
-  credentials = base64decode(var.google_credentials_base64)
+  credentials = var.google_credentials_base64 == "" ? null : base64decode(var.google_credentials_base64)
 }
 
 
@@ -39,8 +44,10 @@ variable "project_id" {
 }
 
 variable "google_credentials_base64" {
-  description = "Base64 encoded Google Cloud credentials"
+  description = "Base64 encoded Google Cloud credentials; task test:byovpc:gcp sets it from GOOGLE_CREDENTIALS_BASE64, and empty means the google provider's default credentials"
   type        = string
+  default     = ""
+  sensitive   = true
 }
 
 variable "region" {

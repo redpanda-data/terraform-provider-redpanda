@@ -268,11 +268,11 @@ tasks:
         export PATH="{{.BUILD_ROOT}}/bin:$PATH"
         cd redpanda/tests/testdata/network/gcp
         terraform init
+        TF_VAR_google_credentials_base64="${GOOGLE_CREDENTIALS_BASE64:-}" \
         terraform apply -auto-approve \
           -var "project_id={{.PROJECT_ID}}" \
           -var "region={{.GCP_REGION}}" \
-          -var "unique_identifier={{.UNIQUE_IDENTIFIER}}" \
-          -var "google_credentials_base64=$GOOGLE_CREDENTIALS_BASE64"
+          -var "unique_identifier={{.UNIQUE_IDENTIFIER}}"
       - echo "Running GCP BYOVPC live-acc tests..."
       - |
         set -euo pipefail
