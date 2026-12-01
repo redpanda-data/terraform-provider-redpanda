@@ -6,7 +6,7 @@ require (
 	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260709200747-435963d16310.2
 	buf.build/gen/go/redpandadata/cloud/grpc/go v1.6.2-20261002193255-1ed314192e59.1
 	buf.build/gen/go/redpandadata/cloud/protocolbuffers/go v1.36.12-20261002193255-1ed314192e59.2
-	buf.build/gen/go/redpandadata/core/protocolbuffers/go v1.36.12-20260714112317-973b760dcc8a.2
+	buf.build/gen/go/redpandadata/core/protocolbuffers/go v1.36.12-20261112105212-2c3f40aaf533.2
 	buf.build/gen/go/redpandadata/dataplane/grpc/go v1.6.2-20260728155109-06b241672bab.1
 	buf.build/gen/go/redpandadata/dataplane/protocolbuffers/go v1.36.11-20260728155109-06b241672bab.1
 	buf.build/go/protovalidate v1.2.0
