@@ -35,7 +35,6 @@ tasks:
     cmds:
       - echo "Running unit tests..."
       - |
-        DEBUG=true \
         REDPANDA_CLIENT_ID="dummy_id" \
         REDPANDA_CLIENT_SECRET="dummy_secret" \
         TF_ACC_TERRAFORM_PATH="{{.BUILD_ROOT}}/bin/terraform" \
@@ -50,7 +49,6 @@ tasks:
     cmds:
       - echo "Running integration tests..."
       - |
-        DEBUG=true \
         REDPANDA_CLIENT_ID="dummy_id" \
         REDPANDA_CLIENT_SECRET="dummy_secret" \
         TF_ACC_TERRAFORM_PATH="{{.BUILD_ROOT}}/bin/terraform" \
@@ -64,7 +62,6 @@ tasks:
     cmds:
       - echo "Running network live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -80,7 +77,6 @@ tasks:
     cmds:
       - echo "Running service account live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -99,7 +95,6 @@ tasks:
     cmds:
       - echo "Running cloud provider access live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -116,7 +111,6 @@ tasks:
     cmds:
       - echo "Running shadow link live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -132,7 +126,6 @@ tasks:
     cmds:
       - echo "Running cluster datasource live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -148,7 +141,6 @@ tasks:
     cmds:
       - echo "Running AWS cluster live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -167,7 +159,6 @@ tasks:
     cmds:
       - echo "Running AWS dual-listener cluster live-acc test..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -184,7 +175,6 @@ tasks:
     cmds:
       - echo "Running GCP cluster live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -200,7 +190,6 @@ tasks:
     cmds:
       - echo "Running AWS BYOC live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -230,7 +219,6 @@ tasks:
       - |
         set -euo pipefail
         INPUTS=$(cat redpanda/tests/testdata/network/aws/inputs.json)
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -289,7 +277,6 @@ tasks:
       - |
         set -euo pipefail
         INPUTS=$(cat redpanda/tests/testdata/network/gcp/inputs.json)
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -378,7 +365,6 @@ tasks:
         # task runner's shell on macOS, and ${k^^} needs bash 4.
         eval "$(echo "$INPUTS" | jq -r 'to_entries[] | select(.value|type=="string") | "export AZ_\(.key|ascii_upcase)=\(.value|@sh)"')"
         export AZ_ZONES="$(echo "$INPUTS" | jq -r '.zones | join(",")')"
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -410,7 +396,6 @@ tasks:
     cmds:
       - echo "Running GCP BYOC live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -426,7 +411,6 @@ tasks:
     cmds:
       - echo "Running AWS serverless public live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -442,7 +426,6 @@ tasks:
     cmds:
       - echo "Running GCP serverless live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -458,7 +441,6 @@ tasks:
     cmds:
       - echo "Running AWS serverless private live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -474,7 +456,6 @@ tasks:
     cmds:
       - echo "Running AWS serverless both live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -490,7 +471,6 @@ tasks:
     cmds:
       - echo "Running serverless regions live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -506,7 +486,6 @@ tasks:
     cmds:
       - echo "Running serverless private link live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
