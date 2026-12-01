@@ -8,8 +8,8 @@ buf.build/gen/go/redpandadata/cloud/protocolbuffers/go v1.36.12-20261002193255-1
 buf.build/gen/go/redpandadata/cloud/protocolbuffers/go v1.36.12-20261002193255-1ed314192e59.2/go.mod h1:+wzc4NNATU3KfUjxcVSxa6KohrNiNL8l9geOMkm0DcY=
 buf.build/gen/go/redpandadata/common/protocolbuffers/go v1.36.12-20260323171043-6e06f84ad823.2 h1:xjcABVeom3bb6595kMf8M3wKHyBE8XAvW87h2itjj1Q=
 buf.build/gen/go/redpandadata/common/protocolbuffers/go v1.36.12-20260323171043-6e06f84ad823.2/go.mod h1:1O+pTOUPSosYIhh9BbmQqfL455/rzSEtTjGyrZiDKdc=
-buf.build/gen/go/redpandadata/core/protocolbuffers/go v1.36.12-20260714112317-973b760dcc8a.2 h1:2Km9r7arM0qO+auKAkXZEoiM6E6qIqiZnLMBSSd5SiQ=
-buf.build/gen/go/redpandadata/core/protocolbuffers/go v1.36.12-20260714112317-973b760dcc8a.2/go.mod h1:d9lUXnbf1/9H3xSUutCtB11clg6KoilGsb0lAuypzbs=
+buf.build/gen/go/redpandadata/core/protocolbuffers/go v1.36.12-20261112105212-2c3f40aaf533.2 h1:GaRmFEnGrWxUYJJzj+JoxyK/ISAX9AhTcUNER+zjWdo=
+buf.build/gen/go/redpandadata/core/protocolbuffers/go v1.36.12-20261112105212-2c3f40aaf533.2/go.mod h1:d9lUXnbf1/9H3xSUutCtB11clg6KoilGsb0lAuypzbs=
 buf.build/gen/go/redpandadata/dataplane/grpc/go v1.6.2-20260728155109-06b241672bab.1 h1:0LKzrJjI/WCy+YDBeCwXXB2jLm42SC1o07WgeZDh5P0=
 buf.build/gen/go/redpandadata/dataplane/grpc/go v1.6.2-20260728155109-06b241672bab.1/go.mod h1:rc0xTAU6E/xtiq54Mk53dtNUx5nsvAuoKYf15SQ2yJ4=
 buf.build/gen/go/redpandadata/dataplane/protocolbuffers/go v1.36.11-20260728155109-06b241672bab.1 h1:HBPdSOfyFt62THCz/tiWn63Dbt5TwmEJSTgTuHXWbyI=
