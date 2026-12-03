@@ -201,26 +201,25 @@ func runCapturingStdout(t *testing.T, cfg *CleanupConfig) (int, string) {
 	return code, <-done
 }
 
-// Role IDs below are real, captured from hallowed-ray-376320 while cleaning up
-// the exhausted 300-custom-role limit. One exemplar per family the BYOC agent
-// and BYOVPC module actually emit.
+// One exemplar per role family the BYOC agent and BYOVPC module emit, with
+// synthetic cluster suffixes.
 func TestMatchesRedpandaRole(t *testing.T) {
 	tests := []struct {
 		name   string
 		roleID string
 		want   bool
 	}{
-		{"byoc agent", "RedpandaAgentd15gpcm3m3s60hr09300", true},
-		{"byoc agent oxla storage", "RedpandaAgentOxlaStoraged7sfkn58nt7h826tjlq0", true},
-		{"byoc utility", "redpandaUtilityD3pbdh3bahp0cr4s505gUstv", true},
-		{"byoc operator", "redpandaOperatorD3pbdh3bahp0cr4s505gU894", true},
-		{"byoc connect", "redpandaConnectD3pbdh3bahp0cr4s505g9sx5", true},
-		{"byoc connect api", "redpandaConnectApiD3pbdh3bahp0cr4s505g32ja", true},
-		{"byoc connectors", "redpandaConnectorsCtc6e82524aq005vbh3g4vsu", true},
-		{"byoc console secret manager", "redpandaConsoleSecretManagerCtc6e82524aq005vbh3gGrpl", true},
-		{"byoc cluster secrets reader", "redpandaclustersecretsreaderD3pbdh3bahp0cr4s505gRbdh", true},
-		{"policy materializer", "policyMaterializerD9kaj3sm225c8b39qa7g", true},
-		{"policy materializer list", "policyMaterializerListD9kaj3sm225c8b39qa7g", true},
+		{"byoc agent", "RedpandaAgentd00000000000000000a1", true},
+		{"byoc agent oxla storage", "RedpandaAgentOxlaStoraged00000000000000000a2", true},
+		{"byoc utility", "redpandaUtilityD00000000000000000a3Ustv", true},
+		{"byoc operator", "redpandaOperatorD00000000000000000a3U894", true},
+		{"byoc connect", "redpandaConnectD00000000000000000a39sx5", true},
+		{"byoc connect api", "redpandaConnectApiD00000000000000000a332ja", true},
+		{"byoc connectors", "redpandaConnectorsC00000000000000000a44vsu", true},
+		{"byoc console secret manager", "redpandaConsoleSecretManagerC00000000000000000a4Grpl", true},
+		{"byoc cluster secrets reader", "redpandaclustersecretsreaderD00000000000000000a3Rbdh", true},
+		{"policy materializer", "policyMaterializerD00000000000000000a5", true},
+		{"policy materializer list", "policyMaterializerListD00000000000000000a5", true},
 		{"byovpc module agent", "redpanda_agent_role_123", true},
 		{"byovpc module gke utility", "redpanda_gke_utility_role_123", true},
 		{"byovpc test user", "byovpc_test_user_role_123", true},
@@ -246,9 +245,9 @@ func TestMatchesRedpandaRoleIsCaseInsensitive(t *testing.T) {
 	// the agent mixes cases across families, so a case-sensitive prefix check
 	// silently skips every RedpandaAgent* role
 	for _, roleID := range []string{
-		"RedpandaAgentd15gpcm3m3s60hr09300",
-		"redpandaagentd15gpcm3m3s60hr09300",
-		"REDPANDAAGENTD15GPCM3M3S60HR09300",
+		"RedpandaAgentd00000000000000000a1",
+		"redpandaagentd00000000000000000a1",
+		"REDPANDAAGENTD00000000000000000A1",
 	} {
 		if !matchesRedpandaRole(roleID, "redpanda") {
 			t.Errorf("matchesRedpandaRole(%q) = false, want true", roleID)
@@ -273,10 +272,10 @@ func TestRoleIDFromName(t *testing.T) {
 	}{
 		{
 			"qualified project role",
-			"projects/hallowed-ray-376320/roles/RedpandaAgentd15gpcm3m3s60hr09300",
-			"RedpandaAgentd15gpcm3m3s60hr09300",
+			"projects/canary-project/roles/RedpandaAgentd00000000000000000a1",
+			"RedpandaAgentd00000000000000000a1",
 		},
-		{"bare id", "RedpandaAgentd15gpcm3m3s60hr09300", "RedpandaAgentd15gpcm3m3s60hr09300"},
+		{"bare id", "RedpandaAgentd00000000000000000a1", "RedpandaAgentd00000000000000000a1"},
 		{"unseparated input returned unchanged", "roles/editor", "roles/editor"},
 	}
 
