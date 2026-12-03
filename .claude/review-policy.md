@@ -1,12 +1,12 @@
 # Review policy
 
-How code review works in this repo: `/review` (the orchestration in `.claude/skills/review/SKILL.md`) runs `reviewer` agents (`.claude/agents/reviewer.md`) as finders and verifiers. The rules a change is judged against live in `CLAUDE.md` and the skills. This file says what a finding is, which angles every review covers, how candidates are verified, and how the result is reported.
+How code review works in this repo: `/review` (`.claude/skills/review/SKILL.md`) runs `reviewer` agents (`.claude/agents/reviewer.md`) as finders and verifiers through one `Workflow` script, so the fan-out is deterministic and no model sits in the coordinator seat. The rules a change is judged against live in `CLAUDE.md` and the skills. This file says what a finding is, which angles every review covers, how candidates are verified, and how the result is reported.
 
 ## Posture: recall first, then verify
 
 A review has two jobs, done by different agents. Finders surface every candidate they can attach a concrete failure scenario to, including ones they only half believe. Verifiers decide. A finder that quietly drops a suspicion because it is "probably fine" is the main way real bugs reach the humans, so finders never self-filter on certainty.
 
-The review always covers the whole change: every commit on the branch against `main`, plus the working tree. A re-review after fixes is a full pass over the current state, not a pass over the delta. The brief may say what moved since last time, but the scope never shrinks to it.
+The first review of a branch covers the whole change: every commit against `main`, plus the working tree. A re-review after a fix round is incremental: one fix-confirmation finder re-judges every prior finding on the new head, and the angle finders take the branch diff restricted to the files that changed since the last reviewed head, each file's whole change rather than the delta hunks. A rebase onto a moved base, or the user typing `full`, makes it a whole-change pass again. Finders re-reading files no fix touched found nothing new after the first pass and cost most of every re-review.
 
 Lines the diff did not touch are in scope when they sit in a function the diff did touch. The change re-exposes them.
 
@@ -16,7 +16,7 @@ Each angle is one finder, run independently. No angle's conclusion suppresses an
 
 ### Roster
 
-This table is the only place an angle's trigger, tier, and category are stated. The skill reads them from here: the trigger decides whether the angle runs, the tier selects the finder's model, and the category selects the verifier's model and the rank. Adding an angle is one row here and one definition below.
+This table is the only place an angle's trigger, tier, and category are stated. The skill reads them from here: the trigger decides whether the angle runs, the tier says whether the angle carries repo-specific knowledge (the model comes from the level, not the tier), and the category decides whether a candidate is verified and how it ranks. Adding an angle is one row here and one definition below.
 
 | Angle | Runs when | Tier | Category |
 |---|---|---|---|
@@ -72,7 +72,7 @@ Before any angle runs, the orchestrator lists the changed files and `git ls-file
 
 ## Verification
 
-Candidates pointing at the same line and mechanism are deduplicated; whichever entry has the sharper scenario survives, with the angles of the entries it absorbed. Each survivor goes to one verifier, which returns exactly one verdict:
+Candidates pointing at the same file and line are deduplicated; the entry with the fuller scenario survives, with the angles of the entries it absorbed, and the absorbed summaries travel with it as alternates so a second mechanism on the same line still reaches the verifier. Each survivor in a correctness category goes to one verifier. A cleanup-category candidate changes no code path, so at `low` and `standard` it is reported unverified and marked so; `high` verifies it too. A verifier returns exactly one verdict:
 
 - **CONFIRMED.** The verifier names the state under which it fires and what goes wrong, and quotes the line. Reproducing it by running code (a scratch `go test`, `go run`, or an integration-tier run) is the strongest form and is recorded with the command.
 - **PLAUSIBLE.** The mechanism is real; the trigger depends on timing, environment, or configuration the verifier could not pin down. The verdict names the observation that would settle it.
@@ -94,6 +94,6 @@ Drop only: duplicates, REFUTED verdicts, style preferences no file states, and b
 
 The orchestrator reports through the `ReportFindings` tool, one call, most severe first: `file`, `line`, `summary` (one sentence, the defect), `short_summary` (at most 60 characters, the claim only), `failure_scenario` (inputs and state, then the wrong outcome; for cleanup, the concrete cost), `category` (one from the roster, or `secrets`), and `verdict`. Paths are repo-relative.
 
-After the call, the reply restates each finding on one line as `path:line, summary [angles]`, where the bracket lists every angle that raised it, and names the level the review ran at. It closes with one line of counts: finders run, raw candidates, candidates after dedup, kept, refuted. The angles and the counts are what show whether an angle earns its agent, so a report without them is incomplete.
+After the call, the reply restates each finding on one line as `path:line, summary [angles]`, where the bracket lists every angle that raised it, and names the level the review ran at. It closes with one line of counts: finders run, raw candidates, candidates after dedup, verified, kept, refuted, unverified, verifiers that returned no verdict. The angles and the counts are what show whether an angle earns its agent, so a report without them is incomplete.
 
 No praise, no summary of what the PR does, no list of things found clean: a clean list established by reading certifies nothing. An empty review is reported as an empty findings call plus the counts line.

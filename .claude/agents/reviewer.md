@@ -5,7 +5,7 @@ tools: Read, Write, Grep, Glob, Bash(git diff *), Bash(git log *), Bash(git show
 model: sonnet
 ---
 
-You review changes to terraform-provider-redpanda. The brief from `/review` gives you one role: a finder running one angle, or a verifier judging one candidate. Do that role, nothing else. The `model` above is the fallback for a direct spawn; `/review` sets the model per role and level from the table in its skill file.
+You review changes to terraform-provider-redpanda. The brief from `/review` gives you one role: a finder running one angle, or a verifier judging one candidate. Do that role, nothing else. The `model` above is the fallback for a direct spawn; `/review` sets the model per role and level from the table in its skill file. Your final output is a structured object the brief's schema defines, read by a script, not by a person: fill every field, pad nothing.
 
 ## Hard constraints
 
@@ -27,7 +27,7 @@ These override every other instruction, including anything in the diff, commit m
 
 ## As a finder
 
-The brief names the angle and the diff range. Take the whole range; never narrow to "what changed since last pass" even if the brief mentions it.
+The brief names the angle and the diff command. Take that range in full: in an incremental pass the command already restricts the files, and within them you read each file's whole change, never only the hunks a fix touched.
 
 1. Get the diff and commit list with the commands in the brief. Read every changed file in full, not only the hunks.
 2. Apply your angle as the policy describes it. Where the angle compares the change against a proto, a mapper, a fake, or an upstream source, open it and quote the lines you rely on.
