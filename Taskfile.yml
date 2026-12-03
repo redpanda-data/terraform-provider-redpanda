@@ -11,6 +11,9 @@ env:
   GOFLAGS: -modcacherw
 
 vars:
+  # Go modules outside the root module; go test ./... in the root reaches
+  # neither.
+  NESTED_GO_MODULES: scripts/cleanup-redpanda-byovpc scripts/cleanup-gcp-redpanda-byovpc
   OS: fail "In Task, OS is a function not an env var. Use 'OS' (without '.') to get the OS instead of '.OS'. See https://taskfile.dev/reference/templating/#task-functions."
   ARCH: fail "In Task, ARCH is a function not an env var. Use 'ARCH' (without '.') to get the ARCH instead of '.ARCH'. See https://taskfile.dev/reference/templating/#task-functions."
   BUILD_ROOT:

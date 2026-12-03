@@ -39,6 +39,12 @@ tasks:
         REDPANDA_CLIENT_SECRET="dummy_secret" \
         TF_ACC_TERRAFORM_PATH="{{.BUILD_ROOT}}/bin/terraform" \
         {{.PATH_PREFIX}} go test -race -short -timeout 10m ./...
+      # The sweepers are modules of their own, which ./... does not reach.
+      - |
+        set -e
+        for mod in {{.NESTED_GO_MODULES}}; do
+          {{.PATH_PREFIX}} go test -C "$mod" -race -short -timeout 10m ./...
+        done
       - echo "Unit tests completed successfully"
 
   integration:
