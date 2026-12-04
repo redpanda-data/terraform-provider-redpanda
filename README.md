@@ -267,30 +267,33 @@ The `task ready` command is especially useful before committing changes as it en
 
 ### Release Commands
 
-These commands are used for creating and managing releases:
+Releases run on a maintainer's machine, not in CI. Signing uses the key in
+your own gpg keyring: `GPG_FINGERPRINT` selects it and gpg asks for the
+passphrase through pinentry (with a curses or tty pinentry, `export GPG_TTY=$(tty)`
+first). No private key or passphrase is read from the environment, a file or
+`.env`. `task release` uses `GITHUB_TOKEN` from your environment, else
+`gh auth token`, else goreleaser's own token file; the check, build and snapshot
+tasks publish nothing and add no token of their own. The key must be one
+registered for `redpanda-data` on the Terraform Registry: a release signed with
+any other key goes public on GitHub and is never ingested by the registry.
 
 ```bash
 # Check GoReleaser configuration
 task release:check
 
-# Import GPG key for signing
-task release:import-gpg
-
-# Create a full release (requires GPG setup)
-task release
-
 # Build release artifacts locally
 task release:build
 
-# Create a snapshot release for testing
+# Create a snapshot release for testing (signs, does not publish)
 task release:snapshot
+
+# Create a full release
+task release
 ```
 
 **Environment Variables for Releases:**
-- `GPG_PRIVATE_KEY`: Base64-encoded GPG private key
-- `PASSPHRASE`: GPG key passphrase
-- `GPG_FINGERPRINT`: GPG key fingerprint
-- `GITHUB_TOKEN`: GitHub token for release publishing
+- `GPG_FINGERPRINT`: fingerprint of the signing key in your keyring, registered on the registry namespace
+- `GITHUB_TOKEN`: optional; `task release` falls back to `gh auth token`, then goreleaser's token file
 
 ### Best Practices
 
@@ -304,7 +307,8 @@ task release:snapshot
 ## Releasing a Version
 
 Do not change the Terraform Registry Manifest version! This is the version of the protocol, not the provider. To release
-a version cut a release in GitHub. Goreleaser will handle things from there.
+a version, tag the commit `vX.Y.Z`, wait for its CI build to pass, then run `task release` on that commit from your own
+machine. Nothing in CI runs goreleaser.
 
 ## Support
 
