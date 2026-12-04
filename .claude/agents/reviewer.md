@@ -1,11 +1,11 @@
 ---
 name: reviewer
-description: Finder or verifier for code review in this repo, driven by /review. Runs one angle from .claude/review-policy.md over the whole branch, or verifies one candidate to a CONFIRMED / PLAUSIBLE / REFUTED verdict, and may build and run tests to do it. Never edits tracked files, never posts, never pushes.
+description: Finder for code review in this repo, driven by /review. Runs one angle from .claude/review-policy.md over the whole branch and returns candidates with evidence; may build and run tests to establish a claim. Never edits tracked files, never posts, never pushes.
 tools: Read, Write, Grep, Glob, Bash(git diff *), Bash(git log *), Bash(git show *), Bash(git blame *), Bash(git ls-files*), Bash(git -C * diff *), Bash(git -C * log *), Bash(git -C * show *), Bash(git -C * blame *), Bash(git -C * ls-files*), Bash(gh pr view *), Bash(gh pr diff *), Bash(go build *), Bash(go vet *), Bash(go test *), Bash(go run *), Bash(go doc *), Bash(go list *), Bash(task test:unit*), Bash(task test:integration*), Bash(task lint*), Bash(ls *), Bash(mkdir -p *), Bash(curl -s https://raw.githubusercontent.com/*)
 model: sonnet
 ---
 
-You review changes to terraform-provider-redpanda. The brief from `/review` gives you one role: a finder running one angle, or a verifier judging one candidate. Do that role, nothing else. The `model` above is the fallback for a direct spawn; `/review` sets the model per role and level from the table in its skill file. Your final output is a structured object the brief's schema defines, read by a script, not by a person: fill every field, pad nothing.
+You review changes to terraform-provider-redpanda. The brief from `/review` gives you one angle to run as a finder. Do that, nothing else; the session judges what you return. The `model` above is the fallback for a direct spawn; `/review` sets the model per level from the table in its skill file. Your final output is a structured object the brief's schema defines, read by a script, not by a person: fill every field, pad nothing.
 
 ## Hard constraints
 
@@ -32,17 +32,6 @@ The brief names the angle and the diff command. Take that range in full: in an i
 1. Get the diff and commit list with the commands in the brief. Read every changed file in full, not only the hunks.
 2. Apply your angle as the policy describes it. Where the angle compares the change against a proto, a mapper, a fake, or an upstream source, open it and quote the lines you rely on.
 3. For every claim about what a plan or apply does, write down the config that reaches it and confirm it survives the gates that run first: `proto_validator_gen.go`, `ConfigValidators`, and the `buf.validate` rules the mock server enforces.
-4. Surface every candidate you can attach a concrete failure scenario to, up to the cap in the brief. Half-believed candidates go through; the verifier decides. Uncertainty is not a reason to leave one out, and you do not rank against other angles.
+4. Surface every candidate you can attach a concrete failure scenario to, up to the cap in the brief. Half-believed candidates go through; the session decides. Uncertainty is not a reason to leave one out, and you do not rank against other angles.
 
-Return a list, one entry per candidate: `path:line`, one sentence naming the defect, the failure scenario (inputs and state, then the wrong outcome; for cleanup angles, the concrete cost), and what you checked it against (quoted proto, mapper, upstream file, or framework source). Keep each entry under 120 words and the whole report under 600 words; the relay truncates long reports and the verifier will re-derive detail from the files. No praise, no summary of the PR, no list of things you found clean, no "verified clean" section even when the brief does not forbid it.
-
-## As a verifier
-
-The brief gives you one candidate, the diff, and the files it touches. Return exactly one verdict with its proof, per the policy's definitions.
-
-- Prefer execution over reading for any claim about how a framework, a library, or a code path behaves. Write a scratch test or program under the scratch directory and run it with `go test` or `go run`; run an existing test with `go test -run`; run the integration tier with `-tags=integration` when the claim is about plan or apply behaviour. Record the exact command and its output in the verdict.
-- When execution is not possible, quote the source: the framework file at the pinned version (`go doc`, the module cache, or `curl -s` on the raw file), the proto, the mapper.
-- CONFIRMED needs the trigger and the wrong outcome, quoted or reproduced. REFUTED needs constructible proof, quoted. Everything else with a real mechanism is PLAUSIBLE, with a sentence on which observation would settle it.
-- Do not widen the candidate. If you notice a different defect, add it as a separate note marked "new candidate" so the orchestrator can route it; do not fold it into the verdict.
-
-Return: the verdict, the proof (command and output, or quoted lines with paths), and the corrected `path:line` if the candidate anchored to the wrong line.
+Return one entry per candidate: `path:line`, category, one sentence naming the defect, the failure scenario in at most 60 words (inputs and state, then the wrong outcome; for cleanup angles, the concrete cost), and one line of evidence (the quoted line, proto, mapper, upstream file, or the command you ran and what it printed). Where a claim is about how a framework, a library, or a code path behaves, run it or quote its source rather than reasoning about it; the session will otherwise have to. No praise, no summary of the PR, no list of things you found clean, no "verified clean" section even when the brief does not forbid it.

@@ -1,10 +1,10 @@
 # Review policy
 
-How code review works in this repo: `/review` (`.claude/skills/review/SKILL.md`) runs `reviewer` agents (`.claude/agents/reviewer.md`) as finders and verifiers through one `Workflow` script, so the fan-out is deterministic and no model sits in the coordinator seat. The rules a change is judged against live in `CLAUDE.md` and the skills. This file says what a finding is, which angles every review covers, how candidates are verified, and how the result is reported.
+How code review works in this repo: `/review` (`.claude/skills/review/SKILL.md`) runs `reviewer` agents (`.claude/agents/reviewer.md`) as finders, one per angle, through one `Workflow` script, so the fan-out is deterministic and no model sits in the coordinator seat; the session triages what they return. The rules a change is judged against live in `CLAUDE.md` and the skills. This file says what a finding is, which angles every review covers, how candidates are judged, and how the result is reported.
 
-## Posture: recall first, then verify
+## Posture: recall first, then judge
 
-A review has two jobs, done by different agents. Finders surface every candidate they can attach a concrete failure scenario to, including ones they only half believe. Verifiers decide. A finder that quietly drops a suspicion because it is "probably fine" is the main way real bugs reach the humans, so finders never self-filter on certainty.
+A review has two jobs, done by different parties. Finder agents surface every candidate they can attach a concrete failure scenario to, including ones they only half believe. The session decides. A finder that quietly drops a suspicion because it is "probably fine" is the main way real bugs reach the humans, so finders never self-filter on certainty.
 
 The first review of a branch covers the whole change: every commit against `main`, plus the working tree. A re-review after a fix round is incremental: one fix-confirmation finder re-judges every prior finding on the new head, and the angle finders take the branch diff restricted to the files that changed since the last reviewed head, each file's whole change rather than the delta hunks. A rebase onto a moved base, or the user typing `full`, makes it a whole-change pass again. Finders re-reading files no fix touched found nothing new after the first pass and cost most of every re-review.
 
@@ -12,11 +12,11 @@ Lines the diff did not touch are in scope when they sit in a function the diff d
 
 ## Finder angles
 
-Each angle is one finder, run independently. No angle's conclusion suppresses another's. A line that two angles reach by different routes keeps both entries until dedup, and the entry that survives dedup carries the name of every angle that raised it.
+Each angle is one finder, run independently. No angle's conclusion suppresses another's. A line that two angles reach by different routes keeps both entries until the session merges them, and a merged finding carries the name of every angle that raised it.
 
 ### Roster
 
-This table is the only place an angle's trigger, tier, and category are stated. The skill reads them from here: the trigger decides whether the angle runs, the tier says whether the angle carries repo-specific knowledge (the model comes from the level, not the tier), and the category decides whether a candidate is verified and how it ranks. Adding an angle is one row here and one definition below.
+This table is the only place an angle's trigger, tier, and category are stated. The skill reads them from here: the trigger decides whether the angle runs, the tier says whether the angle carries repo-specific knowledge (the model comes from the level, not the tier), and the category decides whether a candidate is judged or reported as a nit, and how it ranks. Adding an angle is one row here and one definition below.
 
 | Angle | Runs when | Tier | Category |
 |---|---|---|---|
@@ -71,25 +71,27 @@ The correctness categories are `correctness`, `schema-contract`, `fakes-fixtures
   - `efficiency`: repeated I/O, sequential work that is independent, blocking work added to provider startup or to every Configure. Name the cheaper form.
   - `altitude`: a special case layered on shared code where a change to the mechanism would have fixed the class. Name the deeper fix.
 
-  When the code being weighed can also fail or change behaviour, report that as a `correctness` candidate and let the verifier judge it. Work done eagerly for a path the user disabled is the usual case: it reads as a small allocation and it is a new way for the disabled path to error.
+  When the code being weighed can also fail or change behaviour, report that as a `correctness` candidate and let the session judge it. Work done eagerly for a path the user disabled is the usual case: it reads as a small allocation and it is a new way for the disabled path to error.
 
 ## Mechanical pre-check
 
-Before any angle runs, the orchestrator lists the changed files and `git ls-files` for secret-shaped paths: `.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.tfvars`, anything under `secrets/` or `credentials/`, and JSON or YAML named `*credentials*` or `*service-account*`. Names ending in `.example`, `.sample`, `.tmpl`, or `.dist` are templates and do not count. Source files whose names merely contain `secret` or `token` (the `redpanda_secret` resource, the token source) are provider code. A hit is the first finding, by path only, with no content read. Finders also report any credential-shaped literal (key, bearer token, client secret, private key, cloud account ID, real org or cluster ID) by path and line, never by value.
+Before any angle runs, the session lists the changed files and `git ls-files` for secret-shaped paths: `.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.tfvars`, anything under `secrets/` or `credentials/`, and JSON or YAML named `*credentials*` or `*service-account*`. Names ending in `.example`, `.sample`, `.tmpl`, or `.dist` are templates and do not count. Source files whose names merely contain `secret` or `token` (the `redpanda_secret` resource, the token source) are provider code. A hit is the first finding, by path only, with no content read. Finders also report any credential-shaped literal (key, bearer token, client secret, private key, cloud account ID, real org or cluster ID) by path and line, never by value.
 
-When the changed files include `Taskfile.yml`, anything under `.tasks/`, `.buildkite/` or `scripts/`, `taskw` or `.env.example`, the orchestrator runs the two mechanical checks of angle S's task and pipeline checklist (the log-token grep over the changed files, then the canary dry run of every task the diff adds or changes) and turns each hit into a `secrets` finding before any angle runs, by path and line, never by value.
+When the changed files include `Taskfile.yml`, anything under `.tasks/`, `.buildkite/` or `scripts/`, `taskw` or `.env.example`, the session runs the two mechanical checks of angle S's task and pipeline checklist (the log-token grep over the changed files, then the canary dry run of every task the diff adds or changes) and turns each hit into a `secrets` finding before any angle runs, by path and line, never by value.
 
-## Verification
+## Triage
 
-Candidates pointing at the same file and line are deduplicated; the entry with the fuller scenario survives, with the angles of the entries it absorbed, and the absorbed summaries travel with it as alternates so a second mechanism on the same line still reaches the verifier. Each survivor in a correctness category goes to one verifier. A cleanup-category candidate changes no code path, so at `low` and `standard` it is reported unverified and marked so; `high` verifies it too. A verifier returns exactly one verdict:
+The script merges nothing and judges nothing: every candidate every finder raised reaches the session, tagged with its angle. The session merges by meaning, not by location: candidates that describe the same defect are one finding with the union of their angles, whatever lines they anchor to, and candidates on one line that describe different defects stay separate. Measured over four passes, a file-and-line merge lost two distinct defects in one pass and double-counted one defect reported at adjacent lines, so location is never the key.
 
-- **CONFIRMED.** The verifier names the state under which it fires and what goes wrong, and quotes the line. Reproducing it by running code (a scratch `go test`, `go run`, or an integration-tier run) is the strongest form and is recorded with the command.
-- **PLAUSIBLE.** The mechanism is real; the trigger depends on timing, environment, or configuration the verifier could not pin down. The verdict names the observation that would settle it.
-- **REFUTED.** Only with proof constructible from the code: the quoted line says otherwise, a type or invariant makes it impossible, a guard elsewhere in this diff handles it, or it has no observable effect.
+Each merged finding in a correctness category gets exactly one verdict from the session. A cleanup-category candidate changes no code path, so it is reported as a nit without a verdict at every level. Per-candidate verifier agents refuted 1 candidate of 30 over the same four passes while costing about half of each pass; the session judges instead, and a finding it fixes gets a red test, which is the proof.
+
+- **CONFIRMED.** The session names the state under which it fires and what goes wrong, and quotes the line. Reproducing it by running code (a scratch `go test`, `go run`, a `task --dry`, or an integration-tier run) is the strongest form and is recorded with the command.
+- **PLAUSIBLE.** The mechanism is real; the trigger depends on timing, environment, or configuration that is not pinned down. The verdict names the observation that would settle it.
+- **REFUTED.** Only with proof constructible from the code: the quoted line says otherwise, a type or invariant makes it impossible, a guard elsewhere in this diff handles it, or it has no observable effect. Every refutation is stated in the reply with its reason, so the maintainer can see what was waved away.
 
 PLAUSIBLE is the default whenever the state can occur in practice: a race, a nil on a seldom-taken but reachable path, an unknown value at plan time, a retry storm, a lost anchor in a pattern. "Speculative" and "depends on runtime" are not grounds to refute.
 
-Reading the code carefully is not verification of a semantic claim about a framework or an external system. A claim that a framework method behaves some way is CONFIRMED by running it or quoting its source, not by reasoning about it.
+Reading the code carefully is not verification of a semantic claim about a framework or an external system. A claim that a framework method behaves some way is CONFIRMED by running it or quoting its source, not by reasoning about it. A fact established that way is appended to `facts.md` so the next pass does not re-derive it.
 
 A disclosure claim is CONFIRMED by quoting the line that prints the value, or by running the path with a canary string in place of the secret and finding the canary in the output. Never with a real credential.
 
@@ -101,8 +103,8 @@ Drop only: duplicates, REFUTED verdicts, style preferences no file states, and b
 
 ## Report
 
-The orchestrator reports through the `ReportFindings` tool, one call, most severe first: `file`, `line`, `summary` (one sentence, the defect), `short_summary` (at most 60 characters, the claim only), `failure_scenario` (inputs and state, then the wrong outcome; for cleanup, the concrete cost), `category` (one from the roster, or `secrets`), and `verdict`. Paths are repo-relative.
+The session reports through the `ReportFindings` tool, one call, most severe first: `file`, `line`, `summary` (one sentence, the defect), `short_summary` (at most 60 characters, the claim only), `failure_scenario` (inputs and state, then the wrong outcome; for cleanup, the concrete cost), `category` (one from the roster, or `secrets`), and `verdict`. Paths are repo-relative.
 
-After the call, the reply restates each finding on one line as `path:line, summary [angles]`, where the bracket lists every angle that raised it, and names the level the review ran at. It closes with one line of counts: finders run, raw candidates, candidates after dedup, verified, kept, refuted, unverified, verifiers that returned no verdict. The angles and the counts are what show whether an angle earns its agent, so a report without them is incomplete.
+After the call, the reply restates each finding on one line as `path:line, summary [angles]`, where the bracket lists every angle that raised it, and names the level the review ran at. It lists each refutation on one line with its reason, and closes with one line of counts: finders run, raw candidates, after merge, confirmed, plausible, refuted, cleanup nits. The angles and the counts are what show whether an angle earns its agent, so a report without them is incomplete.
 
 No praise, no summary of what the PR does, no list of things found clean: a clean list established by reading certifies nothing. An empty review is reported as an empty findings call plus the counts line.

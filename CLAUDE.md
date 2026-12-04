@@ -13,7 +13,7 @@ Invoke the matching skill **before** starting work in its area. Do not attempt t
 | `resolve-redpanda-bug` | Diagnosing any runtime failure ("expected empty plan", "inconsistent result after apply", "removing from state") or a test-coverage gap |
 | `manual-test-redpanda-resource` | Validating a change against a live cluster; the live step of the two skills above |
 | `writing-code-comments` | Writing or editing any comment, and reviewing a diff that adds or changes one |
-| `review` (`/review [N] [low\|standard\|high] [full]`, default `standard`) | Reviewing a PR or the branch, including the pre-push check; one `Workflow` script fans out `reviewer` finder agents per angle in `.claude/review-policy.md` and verifies each correctness candidate; the session reports through `ReportFindings`. Re-reviews are incremental. `low` is sonnet, `standard` opus, `high` fable; `high` is user-only and gated |
+| `review` (`/review [N] [low\|standard\|high] [full]`, default `standard`) | Reviewing a PR or the branch, including the pre-push check; one `Workflow` script fans out `reviewer` finder agents per angle in `.claude/review-policy.md`; the session judges every candidate itself and reports through `ReportFindings`. Re-reviews are incremental. `low` is sonnet, `standard` opus, `high` fable; `high` is user-only and gated |
 
 User-level skills some maintainers carry (`monitor-logs`, `branch-loc-count`) are not committed; if present they trigger on `/monitor-logs` and `/branch-loc-count`.
 
