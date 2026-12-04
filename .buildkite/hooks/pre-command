@@ -1,0 +1,12 @@
+#!/bin/bash
+# Runs on the host agent before every step's command, after the aws-sm plugin
+# has exported the pipeline secret. Buildkite masks only the values of
+# variables whose names end in _SECRET, _TOKEN, _PRIVATE_KEY and similar;
+# GOOGLE_CREDENTIALS_BASE64 matches none, so its value is registered with the
+# log redactor here. The step containers never see the agent binary or its
+# access token.
+set -u
+if [ -n "${GOOGLE_CREDENTIALS_BASE64:-}" ]; then
+  printf '%s' "$GOOGLE_CREDENTIALS_BASE64" | buildkite-agent redactor add \
+    || echo "warning: redactor add failed; GOOGLE_CREDENTIALS_BASE64 is not masked in this log"
+fi

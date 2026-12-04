@@ -66,44 +66,6 @@ steps:
     depends_on:
       - lint
 
-  - label: release:check
-    key: release_check
-    if: build.tag == null && build.branch == "main"
-    command: |
-      git config --global --add safe.directory /workdir
-      ./taskw release:check
-    plugins:
-      - docker#v5.12.0:
-          image: "golang:1.27.3"
-          environment:
-            - BUILDKITE=true
-    depends_on:
-      - lint
-
-  - label: "release:snapshot"
-    key: release_snapshot
-    if: build.tag == null && (build.branch == "main" || build.pull_request.labels includes 'ci-ready' || build.pull_request.labels includes 'ci-ready-all')
-    command: |
-      git config --global --add safe.directory /workdir
-      if ! command -v gpg >/dev/null 2>&1; then
-        apt-get update -qq && apt-get install -y -qq gnupg
-      fi
-      ./taskw release:snapshot
-    plugins:
-      - seek-oss/aws-sm#v2.3.2:
-          json-to-env:
-            - secret-id: sdlc/prod/buildkite/terraform_provider_redpanda
-      - docker#v5.12.0:
-          image: "golang:1.27.3"
-          propagate-environment: true
-          environment:
-            - BUILDKITE=true
-            - GPG_PRIVATE_KEY
-            - PASSPHRASE
-            - GPG_FINGERPRINT
-    depends_on:
-      - lint
-
   - label: test_datasource_cluster
     key: test_datasource_cluster
     if: build.tag == null && (build.pull_request.labels includes 'ci-ready' || build.pull_request.labels includes 'ci-ready-all')
@@ -120,7 +82,6 @@ steps:
             - REDPANDA_CLIENT_SECRET
             - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
-            - TF_LOG=DEBUG
     depends_on:
       - lint
       - unit
@@ -141,7 +102,6 @@ steps:
             - REDPANDA_CLIENT_SECRET
             - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
-            - TF_LOG=DEBUG
     depends_on:
       - lint
       - unit
@@ -164,7 +124,6 @@ steps:
             - REDPANDA_CLIENT_SECRET
             - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
-            - TF_LOG=DEBUG
     depends_on:
       - lint
       - unit
@@ -185,7 +144,6 @@ steps:
             - REDPANDA_CLIENT_SECRET
             - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
-            - TF_LOG=DEBUG
     depends_on:
       - lint
       - unit
@@ -206,7 +164,6 @@ steps:
             - REDPANDA_CLIENT_SECRET
             - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
-            - TF_LOG=DEBUG
     depends_on:
       - lint
       - unit
@@ -229,7 +186,6 @@ steps:
             - REDPANDA_CLIENT_SECRET
             - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
-            - TF_LOG=DEBUG
     depends_on:
       - lint
       - unit
@@ -250,7 +206,6 @@ steps:
             - REDPANDA_CLIENT_SECRET
             - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
-            - TF_LOG=DEBUG
     depends_on:
       - lint
       - unit
@@ -271,7 +226,6 @@ steps:
             - REDPANDA_CLIENT_SECRET
             - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
-            - TF_LOG=DEBUG
     depends_on:
       - lint
       - unit
@@ -292,7 +246,6 @@ steps:
             - REDPANDA_CLIENT_SECRET
             - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
-            - TF_LOG=DEBUG
     depends_on:
       - lint
       - unit
@@ -313,7 +266,6 @@ steps:
             - REDPANDA_CLIENT_SECRET
             - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
-            - TF_LOG=DEBUG
     depends_on:
       - lint
       - unit
@@ -334,7 +286,6 @@ steps:
             - REDPANDA_CLIENT_SECRET
             - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
-            - TF_LOG=DEBUG
             - AWS_ACCESS_KEY_ID
             - AWS_SECRET_ACCESS_KEY
     depends_on:
@@ -359,7 +310,6 @@ steps:
             - REDPANDA_CLIENT_SECRET
             - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
-            - TF_LOG=DEBUG
             - AWS_ACCESS_KEY_ID
             - AWS_SECRET_ACCESS_KEY
             - AWS_REGION=us-east-2
@@ -383,7 +333,6 @@ steps:
             - REDPANDA_CLIENT_SECRET
             - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
-            - TF_LOG=DEBUG
             - GOOGLE_CREDENTIALS_BASE64
             - GOOGLE_PROJECT
     depends_on:
@@ -407,7 +356,6 @@ steps:
             - REDPANDA_CLIENT_SECRET
             - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
-            - TF_LOG=DEBUG
             - GOOGLE_CREDENTIALS_BASE64
             - GOOGLE_PROJECT
             - GCP_REGION=us-east1
@@ -436,7 +384,6 @@ steps:
             - REDPANDA_CLIENT_SECRET
             - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
-            - TF_LOG=DEBUG
             - AZURE_CLIENT_ID
             - AZURE_CLIENT_SECRET
             - AZURE_TENANT_ID
@@ -574,35 +521,3 @@ steps:
     retry:
       automatic:
         limit: 3
-
-  - label: "Release"
-    key: release
-    if: build.tag =~ /^v[0-9]+\.[0-9]+\.[0-9]+(-.*)?$/
-    concurrency: 1
-    concurrency_group: "terraform-provider-redpanda/release"
-    command: |
-      git config --global --add safe.directory /workdir
-      if ! command -v gpg >/dev/null 2>&1; then
-        apt-get update -qq && apt-get install -y -qq gnupg
-      fi
-      ./taskw release
-    plugins:
-      - seek-oss/aws-sm#v2.3.2:
-          json-to-env:
-            - secret-id: sdlc/prod/buildkite/terraform_provider_redpanda
-      - docker#v5.12.0:
-          image: "golang:1.27.3"
-          propagate-environment: true
-          environment:
-            - BUILDKITE=true
-            - BUILDKITE_TAG
-            - BUILDKITE_COMMIT
-            - GPG_PRIVATE_KEY
-            - PASSPHRASE
-            - GPG_FINGERPRINT
-            - GITHUB_TOKEN
-    depends_on:
-      - docs
-      - lint
-      - unit
-      - integration
