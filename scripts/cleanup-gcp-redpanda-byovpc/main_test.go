@@ -290,10 +290,9 @@ func TestRoleIDFromName(t *testing.T) {
 
 // The sweeper never writes a file and never starts a process, so the key
 // cannot reach the disk through a path TestRunKeepsTheKeyOffDisk does not
-// exercise. A denylist of writers kept missing one (os.Root methods,
-// syscall.StartProcess, x/sys), so this is an allowlist: every import and
-// every os function the package uses must be named here, and a new one is
-// admitted only after a reader has checked that it cannot write or spawn.
+// exercise. This is an allowlist: every import and every os function the
+// package uses must be named here, and a new one is admitted only after a
+// reader has checked that it cannot write or spawn.
 func TestSweeperWritesNoFiles(t *testing.T) {
 	files, paths := parseSweeper(t)
 	allowedImports := map[string]bool{
