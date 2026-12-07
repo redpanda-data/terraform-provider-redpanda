@@ -26,7 +26,7 @@ Task runner: [Task](https://taskfile.dev). Use `task` directly (no wrapper).
 ### Safe to run without asking
 - `task ready` — hooks + docs + lint + `go mod tidy`; run before every commit. `task hooks:install` points git at `scripts/hooks/`, whose `commit-msg` enforces the commit policy below.
 - `task pr:status -- [N]` — bounded triage summary on stdout: failing CI jobs with their extracted failure lines, then unresolved review threads. Full job logs land in `.logs/pr-<N>/<job>.log.cld`; grep those, never cat them. Buildkite access needs `BUILDKITE_API_TOKEN`.
-- `task lint` — `scripts/check-go-version.sh`, then `scripts/lint-comments.sh`, then golangci-lint. `task lint:fix` runs `scripts/license-headers.sh`, the same two script checks, then golangci-lint `--fix`
+- `task lint` — `scripts/lint-comments.sh`, then `scripts/check-go-version.sh`, then golangci-lint. `task lint:fix` runs `scripts/license-headers.sh`, the same two script checks, then golangci-lint `--fix`
 - `task lint:comments` — the comment check alone; `task lint:comments -- --report` lists comment blocks of 12+ lines
 - `task lint:headers` — insert or normalize license headers. The year is the file's creation year and is never bumped; `goheader` in `task lint` accepts any year but rejects a missing or malformed header. Generators keep an existing file's year on regeneration.
 - `task build:tidy` — `go mod tidy` only
@@ -206,8 +206,8 @@ Before every push: run `/review` on the branch at the default `standard` level a
 
 ## Credentials in CI and tasks
 
-- A credential reaches a tool through the environment, stdin or a mode-600 file: never a `{{.VAR}}` in a task's command body, which go-task echoes, and never argv beyond the two exceptions `.claude/review-policy.md` lists (the byoc plugin's own flags and the local stub token).
-- No task file, script or pipeline step raises `TF_LOG` or `TF_ACC_LOG` above `WARN` or turns on shell tracing. A louder level for one local run is a variable on the command line.
+- A credential reaches a tool through the environment, stdin or a mode-600 file: never a `{{.VAR}}` in a task's command body, which go-task echoes, and never argv beyond the exceptions `.claude/review-policy.md` lists.
+- No task file, script or pipeline step sets `TF_LOG`, `TF_LOG_PROVIDER`, `TF_LOG_CORE`, `TF_ACC_LOG` or their `*_PATH` variables, beyond the one `WARN` default and unchanged pass-throughs, or turns on shell tracing. A louder level for one local run is a variable on the command line.
 - Release credentials are exported for the release command only. CI runs no release step and holds none.
 - The Security angle of `/review` carries the full checklist and runs it before every push.
 
