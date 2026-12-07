@@ -32,6 +32,7 @@ import (
 	"github.com/fatih/color"
 	"google.golang.org/api/iam/v1"
 	"google.golang.org/api/iterator"
+	"google.golang.org/api/option"
 )
 
 type CleanupConfig struct {
@@ -71,44 +72,47 @@ var (
 )
 
 func main() {
-	cfg := parseFlags()
+	os.Exit(run(parseFlags()))
+}
 
+// run returns the exit code. The key from GOOGLE_CREDENTIALS_BASE64 reaches
+// the clients in memory; nothing writes it to disk.
+func run(cfg *CleanupConfig) int {
 	if cfg.ProjectID == "" {
 		fmt.Printf("%s --project-id is required\n", red("ERROR:"))
-		os.Exit(1)
+		return 1
 	}
 
-	cleanupCreds, err := setupGCPCredentials(cfg)
+	opts, err := credentialOptions(cfg)
 	if err != nil {
 		fmt.Printf("%s Failed to setup GCP credentials: %v\n", red("ERROR:"), err)
-		os.Exit(1)
+		return 1
 	}
-	defer cleanupCreds()
 
 	ctx := context.Background()
 
-	clients, err := initializeClients(ctx)
+	clients, err := initializeClients(ctx, opts...)
 	if err != nil {
 		fmt.Printf("%s Failed to initialize GCP clients: %v\n", red("ERROR:"), err)
-		os.Exit(1)
+		return 1
 	}
 	defer closeClients(clients)
 
 	resourceCount, err := listResources(ctx, clients, cfg)
 	if err != nil {
 		fmt.Printf("%s Failed to list resources: %v\n", red("ERROR:"), err)
-		os.Exit(1)
+		return 1
 	}
 
 	if resourceCount == 0 {
 		fmt.Printf("\n%s No matching resources found to delete\n", yellow("INFO:"))
-		os.Exit(0)
+		return 0
 	}
 
 	if !cfg.DryRun && !cfg.AutoApprove && !isCI() {
 		if !confirmDeletion(resourceCount) {
 			fmt.Println(yellow("Deletion cancelled by user"))
-			os.Exit(0)
+			return 0
 		}
 	} else if cfg.AutoApprove || isCI() {
 		fmt.Printf("%s Auto-approved deletion, skipping confirmation\n", yellow("INFO:"))
@@ -186,8 +190,9 @@ func main() {
 	reportCustomRoleQuota(clients, cfg)
 
 	if errorCount > 0 {
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 
 func parseFlags() *CleanupConfig {
@@ -205,58 +210,58 @@ func parseFlags() *CleanupConfig {
 	return cfg
 }
 
-func initializeClients(ctx context.Context) (*GCPClients, error) {
-	computeClient, err := compute.NewInstancesRESTClient(ctx)
+func initializeClients(ctx context.Context, opts ...option.ClientOption) (*GCPClients, error) {
+	computeClient, err := compute.NewInstancesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 
-	igmClient, err := compute.NewInstanceGroupManagersRESTClient(ctx)
+	igmClient, err := compute.NewInstanceGroupManagersRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 
-	clusterManagerClient, err := container.NewClusterManagerClient(ctx)
+	clusterManagerClient, err := container.NewClusterManagerClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 
-	firewallClient, err := compute.NewFirewallsRESTClient(ctx)
+	firewallClient, err := compute.NewFirewallsRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 
-	routerClient, err := compute.NewRoutersRESTClient(ctx)
+	routerClient, err := compute.NewRoutersRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 
-	addressClient, err := compute.NewAddressesRESTClient(ctx)
+	addressClient, err := compute.NewAddressesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 
-	subnetworkClient, err := compute.NewSubnetworksRESTClient(ctx)
+	subnetworkClient, err := compute.NewSubnetworksRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 
-	networkClient, err := compute.NewNetworksRESTClient(ctx)
+	networkClient, err := compute.NewNetworksRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 
-	negClient, err := compute.NewNetworkEndpointGroupsRESTClient(ctx)
+	negClient, err := compute.NewNetworkEndpointGroupsRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 
-	iamService, err := iam.NewService(ctx)
+	iamService, err := iam.NewService(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 
-	storageClient, err := storage.NewClient(ctx)
+	storageClient, err := storage.NewClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -568,9 +573,13 @@ func isNotFoundError(err error) bool {
 	return false
 }
 
-func setupGCPCredentials(cfg *CleanupConfig) (func(), error) {
+// credentialOptions returns the client options for the key in
+// GOOGLE_CREDENTIALS_BASE64, or none, so the clients fall back to application
+// default credentials. The key is handed to the clients as bytes: a temp file
+// would outlive a SIGINT, SIGTERM or crash, since none of those run a defer.
+func credentialOptions(cfg *CleanupConfig) ([]option.ClientOption, error) {
 	if !cfg.UseCredsBase64 {
-		return func() {}, nil
+		return nil, nil
 	}
 
 	credsBase64 := os.Getenv("GOOGLE_CREDENTIALS_BASE64")
@@ -583,31 +592,8 @@ func setupGCPCredentials(cfg *CleanupConfig) (func(), error) {
 		return nil, fmt.Errorf("failed to decode GOOGLE_CREDENTIALS_BASE64: %w", err)
 	}
 
-	tmpFile, err := os.CreateTemp("", "gcp-credentials-*.json")
-	if err != nil {
-		return nil, fmt.Errorf("failed to create temporary credentials file: %w", err)
-	}
-	tmpPath := tmpFile.Name()
-
-	if _, err := tmpFile.Write(credsJSON); err != nil {
-		tmpFile.Close()
-		os.Remove(tmpPath)
-		return nil, fmt.Errorf("failed to write credentials to temporary file: %w", err)
-	}
-	tmpFile.Close()
-
-	if err := os.Setenv("GOOGLE_APPLICATION_CREDENTIALS", tmpPath); err != nil {
-		os.Remove(tmpPath)
-		return nil, fmt.Errorf("failed to set GOOGLE_APPLICATION_CREDENTIALS: %w", err)
-	}
-
 	fmt.Printf("%s Using base64-encoded GCP credentials from GOOGLE_CREDENTIALS_BASE64\n", cyan("INFO:"))
-
-	cleanup := func() {
-		os.Remove(tmpPath)
-	}
-
-	return cleanup, nil
+	return []option.ClientOption{option.WithCredentialsJSON(credsJSON)}, nil
 }
 
 func getZoneFromURL(url string) string {

@@ -1,54 +1,45 @@
 version: '3'
 
+# The release runs on a maintainer's machine, never in CI. Signing uses the
+# key already in the maintainer's own gpg keyring, selected by
+# GPG_FINGERPRINT, and gpg asks for the passphrase through pinentry. No key
+# material and no passphrase is read from the environment or a file.
+# GITHUB_TOKEN is whatever the environment holds; the publishing task falls
+# back to `gh auth token`, and goreleaser to its own token file. With a
+# curses or tty pinentry, export GPG_TTY=$(tty) first.
+
 vars:
   GPG_FINGERPRINT: '{{.GPG_FINGERPRINT | default ""}}'
 
 tasks:
-  check-gpg-key:
-    desc: "Check if GPG_PRIVATE_KEY is set"
-    internal: true
-    preconditions:
-      - sh: '[ -n "$GPG_PRIVATE_KEY" ]'
-        msg: "GPG_PRIVATE_KEY environment variable is required"
-
-  check-passphrase:
-    desc: "Check if PASSPHRASE is set"
-    internal: true
-    preconditions:
-      - sh: '[ -n "$PASSPHRASE" ]'
-        msg: "PASSPHRASE environment variable is required"
-
   check-gpg-fingerprint:
-    desc: "Check if GPG_FINGERPRINT is set"
+    desc: "Check that GPG_FINGERPRINT names a key in the local keyring"
     internal: true
     preconditions:
       - sh: '[ -n "{{.GPG_FINGERPRINT}}" ]'
         msg: "GPG_FINGERPRINT environment variable is required"
+      - sh: 'gpg --list-secret-keys "{{.GPG_FINGERPRINT}}" >/dev/null 2>&1'
+        msg: "GPG_FINGERPRINT {{.GPG_FINGERPRINT}} is not a secret key in your gpg keyring"
 
-  import-gpg:
-    desc: "Import GPG private key for signing releases"
-    deps: [check-gpg-key, check-passphrase]
-    cmds:
-      - cmd: |
-          printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --pinentry-mode loopback --passphrase "$PASSPHRASE" --import
-        silent: true
-    status:
-      - gpg --list-secret-keys "{{.GPG_FINGERPRINT}}" 2>/dev/null
-
+  # GPG_FINGERPRINT reaches goreleaser's {{ .Env }} through the command, so a
+  # value given as a task variable works too. GORELEASER_ENV carries the
+  # GitHub token fallback for the one task that publishes.
   goreleaser:
     internal: true
     deps: [":tools:install:goreleaser"]
     requires:
       vars: [GORELEASER_ARGS]
     cmds:
-      - "{{.GORELEASER_INSTALL_DIR}}/goreleaser {{.GORELEASER_ARGS}}"
+      - GPG_FINGERPRINT="{{.GPG_FINGERPRINT}}" {{.GORELEASER_ENV}} {{.GORELEASER_INSTALL_DIR}}/goreleaser {{.GORELEASER_ARGS}}
 
   default:
-    desc: "Create a new release using goreleaser"
-    deps: [import-gpg, check-gpg-fingerprint]
+    desc: "Create a new release using goreleaser, signed with your own gpg key"
+    deps: [check-gpg-fingerprint]
     cmds:
       - task: goreleaser
-        vars: { GORELEASER_ARGS: "release --clean" }
+        vars:
+          GORELEASER_ARGS: "release --clean"
+          GORELEASER_ENV: 'GITHUB_TOKEN="${GITHUB_TOKEN:-$(gh auth token 2>/dev/null || true)}"'
 
   check:
     desc: "Check goreleaser configuration without creating a release"
@@ -64,7 +55,7 @@ tasks:
 
   snapshot:
     desc: "Create a snapshot release for testing"
-    deps: [import-gpg, check-gpg-fingerprint]
+    deps: [check-gpg-fingerprint]
     cmds:
       - task: goreleaser
         vars: { GORELEASER_ARGS: "release --snapshot --clean" }

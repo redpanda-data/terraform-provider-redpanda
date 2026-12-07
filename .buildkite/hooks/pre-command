@@ -1,0 +1,30 @@
+#!/bin/bash
+# Runs on the host agent before every step's command, after the aws-sm plugin
+# has exported the pipeline secret. Buildkite masks only the values of
+# variables whose names end in _SECRET, _TOKEN, _PRIVATE_KEY and similar;
+# GOOGLE_CREDENTIALS_BASE64 matches none, so its value is registered with the
+# log redactor here, together with the decoded private key the tools work
+# with. A registration that fails stops the job: a step must not run with the
+# credential unmasked. The step containers never see the agent binary or its
+# access token.
+set -u
+
+register() {
+  printf '%s' "$2" | buildkite-agent redactor add \
+    || { echo "error: redactor add failed for $1; refusing to run with it unmasked" >&2; exit 1; }
+}
+
+if [ -n "${GOOGLE_CREDENTIALS_BASE64:-}" ]; then
+  register GOOGLE_CREDENTIALS_BASE64 "$GOOGLE_CREDENTIALS_BASE64"
+  escaped_key=$(printf '%s' "$GOOGLE_CREDENTIALS_BASE64" | base64 -d 2>/dev/null \
+    | sed -n 's/.*"private_key"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+  if [ -z "$escaped_key" ]; then
+    echo "error: GOOGLE_CREDENTIALS_BASE64 does not decode to JSON with a private_key" >&2
+    exit 1
+  fi
+  register "the private_key of GOOGLE_CREDENTIALS_BASE64" "$escaped_key"
+  while IFS= read -r line; do
+    case "$line" in ""|-----*) continue ;; esac
+    register "a private_key line of GOOGLE_CREDENTIALS_BASE64" "$line"
+  done < <(printf '%b' "$escaped_key")
+fi

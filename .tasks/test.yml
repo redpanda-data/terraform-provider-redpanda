@@ -35,11 +35,16 @@ tasks:
     cmds:
       - echo "Running unit tests..."
       - |
-        DEBUG=true \
         REDPANDA_CLIENT_ID="dummy_id" \
         REDPANDA_CLIENT_SECRET="dummy_secret" \
         TF_ACC_TERRAFORM_PATH="{{.BUILD_ROOT}}/bin/terraform" \
         {{.PATH_PREFIX}} go test -race -short -timeout 10m ./...
+      # The sweepers are modules of their own, which ./... does not reach.
+      - |
+        set -e
+        for mod in {{.NESTED_GO_MODULES}}; do
+          {{.PATH_PREFIX}} go test -C "$mod" -race -short -timeout 10m ./...
+        done
       - echo "Unit tests completed successfully"
 
   integration:
@@ -50,7 +55,6 @@ tasks:
     cmds:
       - echo "Running integration tests..."
       - |
-        DEBUG=true \
         REDPANDA_CLIENT_ID="dummy_id" \
         REDPANDA_CLIENT_SECRET="dummy_secret" \
         TF_ACC_TERRAFORM_PATH="{{.BUILD_ROOT}}/bin/terraform" \
@@ -64,7 +68,6 @@ tasks:
     cmds:
       - echo "Running network live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -80,7 +83,6 @@ tasks:
     cmds:
       - echo "Running service account live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -99,7 +101,6 @@ tasks:
     cmds:
       - echo "Running cloud provider access live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -116,7 +117,6 @@ tasks:
     cmds:
       - echo "Running shadow link live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -132,7 +132,6 @@ tasks:
     cmds:
       - echo "Running cluster datasource live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -148,7 +147,6 @@ tasks:
     cmds:
       - echo "Running AWS cluster live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -167,7 +165,6 @@ tasks:
     cmds:
       - echo "Running AWS dual-listener cluster live-acc test..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -184,7 +181,6 @@ tasks:
     cmds:
       - echo "Running GCP cluster live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -200,7 +196,6 @@ tasks:
     cmds:
       - echo "Running AWS BYOC live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -230,7 +225,6 @@ tasks:
       - |
         set -euo pipefail
         INPUTS=$(cat redpanda/tests/testdata/network/aws/inputs.json)
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -280,16 +274,15 @@ tasks:
         export PATH="{{.BUILD_ROOT}}/bin:$PATH"
         cd redpanda/tests/testdata/network/gcp
         terraform init
+        TF_VAR_google_credentials_base64="${GOOGLE_CREDENTIALS_BASE64:-}" \
         terraform apply -auto-approve \
           -var "project_id={{.PROJECT_ID}}" \
           -var "region={{.GCP_REGION}}" \
-          -var "unique_identifier={{.UNIQUE_IDENTIFIER}}" \
-          -var "google_credentials_base64=$GOOGLE_CREDENTIALS_BASE64"
+          -var "unique_identifier={{.UNIQUE_IDENTIFIER}}"
       - echo "Running GCP BYOVPC live-acc tests..."
       - |
         set -euo pipefail
         INPUTS=$(cat redpanda/tests/testdata/network/gcp/inputs.json)
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -378,7 +371,6 @@ tasks:
         # task runner's shell on macOS, and ${k^^} needs bash 4.
         eval "$(echo "$INPUTS" | jq -r 'to_entries[] | select(.value|type=="string") | "export AZ_\(.key|ascii_upcase)=\(.value|@sh)"')"
         export AZ_ZONES="$(echo "$INPUTS" | jq -r '.zones | join(",")')"
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -410,7 +402,6 @@ tasks:
     cmds:
       - echo "Running GCP BYOC live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -426,7 +417,6 @@ tasks:
     cmds:
       - echo "Running AWS serverless public live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -442,7 +432,6 @@ tasks:
     cmds:
       - echo "Running GCP serverless live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -458,7 +447,6 @@ tasks:
     cmds:
       - echo "Running AWS serverless private live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -474,7 +462,6 @@ tasks:
     cmds:
       - echo "Running AWS serverless both live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -490,7 +477,6 @@ tasks:
     cmds:
       - echo "Running serverless regions live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
@@ -506,7 +492,6 @@ tasks:
     cmds:
       - echo "Running serverless private link live-acc tests..."
       - |
-        DEBUG=true \
         TF_ACC=true \
         TF_LOG={{.TF_LOG}} \
         VERSION={{.VERSION}} \
