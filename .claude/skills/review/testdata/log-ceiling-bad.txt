@@ -1,0 +1,15 @@
+export TF_LOG=DEBUG
+TF_LOG_PROVIDER=TRACE terraform apply
+TF_LOG_CORE=DEBUG
+TF_ACC_LOG_PATH=/tmp/acc.log
+set -euxo pipefail
+set -x
+set -o xtrace
+bash -ex script.sh
+bash -o pipefail -x script.sh
+set +e -x
+      set: [x]
+      set: [e, x]
+export SHELLOPTS
+PS4='+ '
+BASH_XTRACEFD=3

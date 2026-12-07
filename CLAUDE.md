@@ -13,7 +13,7 @@ Invoke the matching skill **before** starting work in its area. Do not attempt t
 | `resolve-redpanda-bug` | Diagnosing any runtime failure ("expected empty plan", "inconsistent result after apply", "removing from state") or a test-coverage gap |
 | `manual-test-redpanda-resource` | Validating a change against a live cluster; the live step of the two skills above |
 | `writing-code-comments` | Writing or editing any comment, and reviewing a diff that adds or changes one |
-| `review` (`/review [N] [level]`, default `high`) | Reviewing a PR or the branch, including the pre-push check; fans out `reviewer` finder agents per angle in `.claude/review-policy.md`, verifies each candidate, reports through `ReportFindings`. `max` is user-only and gated |
+| `review` (`/review [N] [low\|standard\|high] [full]`, default `standard`) | Reviewing a PR or the branch, including the pre-push check; one `Workflow` script fans out `reviewer` finder agents per angle in `.claude/review-policy.md`; the session judges every candidate itself and reports through `ReportFindings`. Re-reviews are incremental. `low` is sonnet, `standard` opus, `high` fable; `high` is user-only and gated |
 
 User-level skills some maintainers carry (`monitor-logs`, `branch-loc-count`) are not committed; if present they trigger on `/monitor-logs` and `/branch-loc-count`.
 
@@ -26,7 +26,7 @@ Task runner: [Task](https://taskfile.dev). Use `task` directly (no wrapper).
 ### Safe to run without asking
 - `task ready` — hooks + docs + lint + `go mod tidy`; run before every commit. `task hooks:install` points git at `scripts/hooks/`, whose `commit-msg` enforces the commit policy below.
 - `task pr:status -- [N]` — bounded triage summary on stdout: failing CI jobs with their extracted failure lines, then unresolved review threads. Full job logs land in `.logs/pr-<N>/<job>.log.cld`; grep those, never cat them. Buildkite access needs `BUILDKITE_API_TOKEN`.
-- `task lint` / `task lint:fix` — golangci-lint, preceded by `scripts/lint-comments.sh`
+- `task lint` — `scripts/lint-comments.sh`, then `scripts/check-go-version.sh`, then golangci-lint. `task lint:fix` runs `scripts/license-headers.sh`, the same two script checks, then golangci-lint `--fix`
 - `task lint:comments` — the comment check alone; `task lint:comments -- --report` lists comment blocks of 12+ lines
 - `task lint:headers` — insert or normalize license headers. The year is the file's creation year and is never bumped; `goheader` in `task lint` accepts any year but rejects a missing or malformed header. Generators keep an existing file's year on regeneration.
 - `task build:tidy` — `go mod tidy` only
@@ -166,7 +166,7 @@ Never `git push` (including `--force` / `--force-with-lease`) without explicit a
 
 Before every commit: `task ready` (or at minimum `task lint`).
 
-Before every push: run `/review` on the branch at the default `high` level and either fix each finding or state in the PR why it stands. `max` spends Fable tokens, so only the maintainer asks for it, and the skill confirms the agent count before spawning. A branch reviewed before a rebase or a later fix is not reviewed; run it again on what is about to be pushed, over the whole change, never over the delta.
+Before every push: run `/review` on the branch at the default `standard` level and either fix each finding or state in the PR why it stands. `high` spends Fable tokens, so only the maintainer asks for it, and the skill confirms the agent count before spawning. A branch reviewed before a rebase or a later fix is not reviewed; run it again on what is about to be pushed. The skill sets the scope: the first pass is the whole change, a pass after fixes is fix confirmation plus the angles over the files that changed since, and a rebase onto a moved base is a whole-change pass again. Never spawn an agent to run the review; the skill runs its fan-out as a workflow from the session.
 
 ### Commit messages
 
@@ -203,6 +203,13 @@ Before every push: run `/review` on the branch at the default `high` level and e
 - Clarifying questions from the user ("wait, is that correct?") are not pushback. Verify and answer — don't withdraw a correct finding.
 - Never delete files or large blocks of code without summarizing and asking first.
 - Synthetic identifiers only in tests, fixtures, examples, and docs: no real customer org names, cluster IDs, or emails.
+
+## Credentials in CI and tasks
+
+- A credential reaches a tool through the environment, stdin or a mode-600 file: never a `{{.VAR}}` in a task's command body, which go-task echoes, and never argv beyond the exceptions `.claude/review-policy.md` lists.
+- No task file, script or pipeline step sets `TF_LOG`, `TF_LOG_PROVIDER`, `TF_LOG_CORE`, `TF_ACC_LOG` or their `*_PATH` variables, beyond the one `WARN` default and unchanged pass-throughs, or turns on shell tracing. A louder level for one local run is a variable on the command line.
+- Release credentials are exported for the release command only. CI runs no release step and holds none.
+- The Security angle of `/review` carries the full checklist and runs it before every push.
 
 ## Troubleshooting
 
