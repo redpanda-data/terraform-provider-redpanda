@@ -25,6 +25,19 @@ steps:
           image: "golang:1.27.3"
           environment:
             - BUILDKITE=true
+  - label: release:check
+    key: release_check
+    command: |
+      git config --global --add safe.directory /workdir
+      ./taskw release:check
+    plugins:
+      - docker#v5.12.0:
+          image: "golang:1.27.3"
+          environment:
+            - BUILDKITE=true
+    depends_on:
+      - lint
+
   - label: unit
     key: unit
     command: |
