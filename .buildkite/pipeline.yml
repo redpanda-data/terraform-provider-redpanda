@@ -426,15 +426,23 @@ steps:
             - AWS_REGION=us-east-2
             - CI=true
     depends_on:
-      - test_datasource_cluster
-      - test_network
-      - test_cluster_aws
-      - test_serverless_cluster_aws_public
-      - test_serverless_cluster_aws_private
-      - test_serverless_private_link
-      - test_byoc_aws
-      - test_byovpc_aws
-    allow_dependency_failure: true
+      - step: lint
+      - step: test_datasource_cluster
+        allow_failure: true
+      - step: test_network
+        allow_failure: true
+      - step: test_cluster_aws
+        allow_failure: true
+      - step: test_serverless_cluster_aws_public
+        allow_failure: true
+      - step: test_serverless_cluster_aws_private
+        allow_failure: true
+      - step: test_serverless_private_link
+        allow_failure: true
+      - step: test_byoc_aws
+        allow_failure: true
+      - step: test_byovpc_aws
+        allow_failure: true
     soft_fail: true
     retry:
       automatic:
@@ -457,11 +465,15 @@ steps:
             - GCP_REGION=us-east1
             - CI=true
     depends_on:
-      - test_cluster_gcp
-      - test_serverless_cluster_gcp
-      - test_byoc_gcp
-      - test_byovpc_gcp
-    allow_dependency_failure: true
+      - step: lint
+      - step: test_cluster_gcp
+        allow_failure: true
+      - step: test_serverless_cluster_gcp
+        allow_failure: true
+      - step: test_byoc_gcp
+        allow_failure: true
+      - step: test_byovpc_gcp
+        allow_failure: true
     soft_fail: true
     retry:
       automatic:
@@ -489,8 +501,9 @@ steps:
             # scopes the sweep to this build's tfrp-<build>- resource groups
             - BUILDKITE_BUILD_NUMBER
     depends_on:
-      - test_byovpc_azure
-    allow_dependency_failure: true
+      - step: lint
+      - step: test_byovpc_azure
+        allow_failure: true
     soft_fail: true
     retry:
       automatic:
@@ -510,26 +523,39 @@ steps:
           environment:
             - REDPANDA_CLIENT_ID
             - REDPANDA_CLIENT_SECRET
-            - REDPANDA_CLOUD_ENVIRONMENT
             - REDPANDA_LAST_VERSION
             - REDPANDA_CLOUD_ENVIRONMENT=pre
             - CI=true
     depends_on:
-      - test_datasource_cluster
-      - test_service_account
-      - test_network
-      - test_cluster_aws
-      - test_cluster_gcp
-      - test_serverless_cluster_aws_public
-      - test_serverless_cluster_gcp
-      - test_serverless_cluster_aws_private
-      - test_serverless_private_link
-      - test_byoc_aws
-      - test_byovpc_aws
-      - test_byoc_gcp
-      - test_byovpc_gcp
-      - test_byovpc_azure
-    allow_dependency_failure: true
+      - step: lint
+      - step: test_datasource_cluster
+        allow_failure: true
+      - step: test_service_account
+        allow_failure: true
+      - step: test_network
+        allow_failure: true
+      - step: test_cluster_aws
+        allow_failure: true
+      - step: test_cluster_gcp
+        allow_failure: true
+      - step: test_serverless_cluster_aws_public
+        allow_failure: true
+      - step: test_serverless_cluster_gcp
+        allow_failure: true
+      - step: test_serverless_cluster_aws_private
+        allow_failure: true
+      - step: test_serverless_private_link
+        allow_failure: true
+      - step: test_byoc_aws
+        allow_failure: true
+      - step: test_byovpc_aws
+        allow_failure: true
+      - step: test_byoc_gcp
+        allow_failure: true
+      - step: test_byovpc_gcp
+        allow_failure: true
+      - step: test_byovpc_azure
+        allow_failure: true
     soft_fail: true
     retry:
       automatic:
