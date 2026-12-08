@@ -504,3 +504,59 @@ func assertField(t *testing.T, parent *Node, name, wantDesc string) {
 		t.Errorf("field %q description: got %q, want %q", name, child.Description, wantDesc)
 	}
 }
+
+func TestLoadSpec_AcceptsOpenAPI31Shapes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "openapi.yaml")
+	spec := `components:
+  schemas:
+    Open:
+      type: object
+      description: accepts any extra key
+      additionalProperties: true
+    Closed:
+      type: object
+      properties:
+        name:
+          type: string
+          description: the name
+      additionalProperties: false
+    Tagged:
+      type: object
+      additionalProperties:
+        type: string
+        description: a tag value
+    Nullable:
+      type: object
+      properties:
+        label:
+          type:
+            - string
+            - "null"
+          description: an optional label
+`
+	if err := os.WriteFile(path, []byte(spec), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadSpec(path)
+	if err != nil {
+		t.Fatalf("LoadSpec: %v", err)
+	}
+	schemas := got.Components.Schemas
+	if d := schemas["Open"].Description; d != "accepts any extra key" {
+		t.Errorf("Open description = %q", d)
+	}
+	if d := schemas["Closed"].Properties["name"].Description; d != "the name" {
+		t.Errorf("Closed.name description = %q", d)
+	}
+	label := schemas["Nullable"].Properties["label"]
+	if label.Description != "an optional label" || label.Type != "string" {
+		t.Errorf("Nullable.label = %+v, want type string with its description", label)
+	}
+	if typ := schemas["Nullable"].Type; typ != "object" {
+		t.Errorf("Nullable type = %q", typ)
+	}
+	ap := schemas["Tagged"].AdditionalProperties
+	if ap == nil || ap.Description != "a tag value" {
+		t.Errorf("Tagged additionalProperties = %+v, want the schema with its description", ap)
+	}
+}
