@@ -130,7 +130,7 @@ func ResourcePipelineSchema(ctx context.Context) schema.Schema {
 			},
 
 			"status": schema.SingleNestedAttribute{
-				Description:   "Pipeline status may contain an error message.",
+				Description:   "Pipeline status may contain an error message. If an egress gateway of a started pipeline becomes unavailable, the pipeline is `STATE_STARTING` until the gateway is available again, and `error` names the gateway.",
 				Computed:      true,
 				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 				Attributes: map[string]schema.Attribute{

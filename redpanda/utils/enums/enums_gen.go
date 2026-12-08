@@ -123,6 +123,118 @@ func StringToCloudProviderAccessState(s string) controlplanev1.CloudProviderAcce
 	return controlplanev1.CloudProviderAccess_STATE_UNSPECIFIED
 }
 
+// EgressConnectionDestinationDnsModeToString maps a proto enum value to its TF string form.
+func EgressConnectionDestinationDnsModeToString(e controlplanev1.EgressConnectionDestination_DnsMode) string {
+	return strings.TrimPrefix(e.String(), "DNS_MODE_")
+}
+
+// StringToEgressConnectionDestinationDnsMode maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToEgressConnectionDestinationDnsMode(s string) controlplanev1.EgressConnectionDestination_DnsMode {
+	if v, ok := controlplanev1.EgressConnectionDestination_DnsMode_value["DNS_MODE_"+s]; ok {
+		return controlplanev1.EgressConnectionDestination_DnsMode(v)
+	}
+	return controlplanev1.EgressConnectionDestination_DNS_MODE_UNSPECIFIED
+}
+
+// EgressConnectionDestinationProviderToString maps a proto enum value to its TF string form.
+func EgressConnectionDestinationProviderToString(e controlplanev1.EgressConnectionDestination_Provider) string {
+	return strings.TrimPrefix(e.String(), "PROVIDER_")
+}
+
+// StringToEgressConnectionDestinationProvider maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToEgressConnectionDestinationProvider(s string) controlplanev1.EgressConnectionDestination_Provider {
+	if v, ok := controlplanev1.EgressConnectionDestination_Provider_value["PROVIDER_"+s]; ok {
+		return controlplanev1.EgressConnectionDestination_Provider(v)
+	}
+	return controlplanev1.EgressConnectionDestination_PROVIDER_UNSPECIFIED
+}
+
+// EgressConnectionStatusPhaseToString maps a proto enum value to its TF string form.
+func EgressConnectionStatusPhaseToString(e controlplanev1.EgressConnectionStatus_Phase) string {
+	return strings.TrimPrefix(e.String(), "PHASE_")
+}
+
+// StringToEgressConnectionStatusPhase maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToEgressConnectionStatusPhase(s string) controlplanev1.EgressConnectionStatus_Phase {
+	if v, ok := controlplanev1.EgressConnectionStatus_Phase_value["PHASE_"+s]; ok {
+		return controlplanev1.EgressConnectionStatus_Phase(v)
+	}
+	return controlplanev1.EgressConnectionStatus_PHASE_UNSPECIFIED
+}
+
+// EgressConnectionStateToString maps a proto enum value to its TF string form.
+func EgressConnectionStateToString(e controlplanev1.EgressConnection_State) string {
+	return strings.TrimPrefix(e.String(), "STATE_")
+}
+
+// StringToEgressConnectionState maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToEgressConnectionState(s string) controlplanev1.EgressConnection_State {
+	if v, ok := controlplanev1.EgressConnection_State_value["STATE_"+s]; ok {
+		return controlplanev1.EgressConnection_State(v)
+	}
+	return controlplanev1.EgressConnection_STATE_UNSPECIFIED
+}
+
+// EndpointToString maps a proto enum value to its TF string form.
+func EndpointToString(e controlplanev1.Endpoint) string {
+	return strings.TrimPrefix(e.String(), "ENDPOINT_")
+}
+
+// StringToEndpoint maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToEndpoint(s string) controlplanev1.Endpoint {
+	if v, ok := controlplanev1.Endpoint_value["ENDPOINT_"+s]; ok {
+		return controlplanev1.Endpoint(v)
+	}
+	return controlplanev1.Endpoint_ENDPOINT_UNSPECIFIED
+}
+
+// FirewallEnforcementModeToString maps a proto enum value to its TF string form.
+func FirewallEnforcementModeToString(e controlplanev1.Firewall_EnforcementMode) string {
+	return strings.TrimPrefix(e.String(), "ENFORCEMENT_MODE_")
+}
+
+// StringToFirewallEnforcementMode maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToFirewallEnforcementMode(s string) controlplanev1.Firewall_EnforcementMode {
+	if v, ok := controlplanev1.Firewall_EnforcementMode_value["ENFORCEMENT_MODE_"+s]; ok {
+		return controlplanev1.Firewall_EnforcementMode(v)
+	}
+	return controlplanev1.Firewall_ENFORCEMENT_MODE_UNSPECIFIED
+}
+
+// FirewallStateToString maps a proto enum value to its TF string form.
+func FirewallStateToString(e controlplanev1.Firewall_State) string {
+	return strings.TrimPrefix(e.String(), "STATE_")
+}
+
+// StringToFirewallState maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToFirewallState(s string) controlplanev1.Firewall_State {
+	if v, ok := controlplanev1.Firewall_State_value["STATE_"+s]; ok {
+		return controlplanev1.Firewall_State(v)
+	}
+	return controlplanev1.Firewall_STATE_UNSPECIFIED
+}
+
+// MaintenanceNotificationsConfigNotificationTypeToString maps a proto enum value to its TF string form.
+func MaintenanceNotificationsConfigNotificationTypeToString(e controlplanev1.MaintenanceNotificationsConfig_NotificationType) string {
+	return strings.TrimPrefix(e.String(), "NOTIFICATION_TYPE_")
+}
+
+// StringToMaintenanceNotificationsConfigNotificationType maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToMaintenanceNotificationsConfigNotificationType(s string) controlplanev1.MaintenanceNotificationsConfig_NotificationType {
+	if v, ok := controlplanev1.MaintenanceNotificationsConfig_NotificationType_value["NOTIFICATION_TYPE_"+s]; ok {
+		return controlplanev1.MaintenanceNotificationsConfig_NotificationType(v)
+	}
+	return controlplanev1.MaintenanceNotificationsConfig_NOTIFICATION_TYPE_UNSPECIFIED
+}
+
 // NetworkPeeringStateToString maps a proto enum value to its TF string form.
 func NetworkPeeringStateToString(e controlplanev1.NetworkPeering_State) string {
 	return strings.TrimPrefix(e.String(), "STATE_")
@@ -179,6 +291,62 @@ func StringToPrivateLinkAuthMode(s string) controlplanev1.PrivateLinkAuthMode {
 	return controlplanev1.PrivateLinkAuthMode_PRIVATE_LINK_AUTH_MODE_UNSPECIFIED
 }
 
+// RPSqlExternalIcebergCatalogStatusStateToString maps a proto enum value to its TF string form.
+func RPSqlExternalIcebergCatalogStatusStateToString(e controlplanev1.RPSql_ExternalIcebergCatalogStatus_State) string {
+	return strings.TrimPrefix(e.String(), "STATE_")
+}
+
+// StringToRPSqlExternalIcebergCatalogStatusState maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToRPSqlExternalIcebergCatalogStatusState(s string) controlplanev1.RPSql_ExternalIcebergCatalogStatus_State {
+	if v, ok := controlplanev1.RPSql_ExternalIcebergCatalogStatus_State_value["STATE_"+s]; ok {
+		return controlplanev1.RPSql_ExternalIcebergCatalogStatus_State(v)
+	}
+	return controlplanev1.RPSql_ExternalIcebergCatalogStatus_STATE_UNSPECIFIED
+}
+
+// RPSqlExternalIcebergCatalogAuthenticationModeToString maps a proto enum value to its TF string form.
+func RPSqlExternalIcebergCatalogAuthenticationModeToString(e controlplanev1.RPSql_ExternalIcebergCatalog_AuthenticationMode) string {
+	return strings.TrimPrefix(e.String(), "AUTHENTICATION_MODE_")
+}
+
+// StringToRPSqlExternalIcebergCatalogAuthenticationMode maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToRPSqlExternalIcebergCatalogAuthenticationMode(s string) controlplanev1.RPSql_ExternalIcebergCatalog_AuthenticationMode {
+	if v, ok := controlplanev1.RPSql_ExternalIcebergCatalog_AuthenticationMode_value["AUTHENTICATION_MODE_"+s]; ok {
+		return controlplanev1.RPSql_ExternalIcebergCatalog_AuthenticationMode(v)
+	}
+	return controlplanev1.RPSql_ExternalIcebergCatalog_AUTHENTICATION_MODE_UNSPECIFIED
+}
+
+// RPSqlExternalIcebergCatalogIcebergBucketAccessModeToString maps a proto enum value to its TF string form.
+func RPSqlExternalIcebergCatalogIcebergBucketAccessModeToString(e controlplanev1.RPSql_ExternalIcebergCatalog_IcebergBucket_AccessMode) string {
+	return strings.TrimPrefix(e.String(), "ACCESS_MODE_")
+}
+
+// StringToRPSqlExternalIcebergCatalogIcebergBucketAccessMode maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToRPSqlExternalIcebergCatalogIcebergBucketAccessMode(s string) controlplanev1.RPSql_ExternalIcebergCatalog_IcebergBucket_AccessMode {
+	if v, ok := controlplanev1.RPSql_ExternalIcebergCatalog_IcebergBucket_AccessMode_value["ACCESS_MODE_"+s]; ok {
+		return controlplanev1.RPSql_ExternalIcebergCatalog_IcebergBucket_AccessMode(v)
+	}
+	return controlplanev1.RPSql_ExternalIcebergCatalog_IcebergBucket_ACCESS_MODE_UNSPECIFIED
+}
+
+// RPSqlExternalIcebergCatalogIcebergBucketCredentialsSourceToString maps a proto enum value to its TF string form.
+func RPSqlExternalIcebergCatalogIcebergBucketCredentialsSourceToString(e controlplanev1.RPSql_ExternalIcebergCatalog_IcebergBucket_CredentialsSource) string {
+	return strings.TrimPrefix(e.String(), "CREDENTIALS_SOURCE_")
+}
+
+// StringToRPSqlExternalIcebergCatalogIcebergBucketCredentialsSource maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToRPSqlExternalIcebergCatalogIcebergBucketCredentialsSource(s string) controlplanev1.RPSql_ExternalIcebergCatalog_IcebergBucket_CredentialsSource {
+	if v, ok := controlplanev1.RPSql_ExternalIcebergCatalog_IcebergBucket_CredentialsSource_value["CREDENTIALS_SOURCE_"+s]; ok {
+		return controlplanev1.RPSql_ExternalIcebergCatalog_IcebergBucket_CredentialsSource(v)
+	}
+	return controlplanev1.RPSql_ExternalIcebergCatalog_IcebergBucket_CREDENTIALS_SOURCE_UNSPECIFIED
+}
+
 // ScheduledOperationStateToString maps a proto enum value to its TF string form.
 func ScheduledOperationStateToString(e controlplanev1.ScheduledOperation_State) string {
 	return strings.TrimPrefix(e.String(), "STATE_")
@@ -191,6 +359,34 @@ func StringToScheduledOperationState(s string) controlplanev1.ScheduledOperation
 		return controlplanev1.ScheduledOperation_State(v)
 	}
 	return controlplanev1.ScheduledOperation_STATE_UNSPECIFIED
+}
+
+// ServerlessEgressGatewayStatusPhaseToString maps a proto enum value to its TF string form.
+func ServerlessEgressGatewayStatusPhaseToString(e controlplanev1.ServerlessEgressGatewayStatus_Phase) string {
+	return strings.TrimPrefix(e.String(), "PHASE_")
+}
+
+// StringToServerlessEgressGatewayStatusPhase maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToServerlessEgressGatewayStatusPhase(s string) controlplanev1.ServerlessEgressGatewayStatus_Phase {
+	if v, ok := controlplanev1.ServerlessEgressGatewayStatus_Phase_value["PHASE_"+s]; ok {
+		return controlplanev1.ServerlessEgressGatewayStatus_Phase(v)
+	}
+	return controlplanev1.ServerlessEgressGatewayStatus_PHASE_UNSPECIFIED
+}
+
+// ServerlessEgressGatewayStateToString maps a proto enum value to its TF string form.
+func ServerlessEgressGatewayStateToString(e controlplanev1.ServerlessEgressGateway_State) string {
+	return strings.TrimPrefix(e.String(), "STATE_")
+}
+
+// StringToServerlessEgressGatewayState maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToServerlessEgressGatewayState(s string) controlplanev1.ServerlessEgressGateway_State {
+	if v, ok := controlplanev1.ServerlessEgressGateway_State_value["STATE_"+s]; ok {
+		return controlplanev1.ServerlessEgressGateway_State(v)
+	}
+	return controlplanev1.ServerlessEgressGateway_STATE_UNSPECIFIED
 }
 
 // ShadowLink_StateToString maps a proto enum value to its TF string form.
@@ -219,6 +415,34 @@ func StringToUpdateClusterMetadataUpdateClusterType(s string) controlplanev1.Upd
 		return controlplanev1.UpdateClusterMetadata_UpdateClusterType(v)
 	}
 	return controlplanev1.UpdateClusterMetadata_UPDATE_CLUSTER_TYPE_UNSPECIFIED
+}
+
+// UpgradeBlockedReasonToString maps a proto enum value to its TF string form.
+func UpgradeBlockedReasonToString(e controlplanev1.UpgradeBlockedReason) string {
+	return strings.TrimPrefix(e.String(), "UPGRADE_BLOCKED_REASON_")
+}
+
+// StringToUpgradeBlockedReason maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToUpgradeBlockedReason(s string) controlplanev1.UpgradeBlockedReason {
+	if v, ok := controlplanev1.UpgradeBlockedReason_value["UPGRADE_BLOCKED_REASON_"+s]; ok {
+		return controlplanev1.UpgradeBlockedReason(v)
+	}
+	return controlplanev1.UpgradeBlockedReason_UPGRADE_BLOCKED_REASON_UNSPECIFIED
+}
+
+// UpgradeEligibilityStateToString maps a proto enum value to its TF string form.
+func UpgradeEligibilityStateToString(e controlplanev1.UpgradeEligibilityState) string {
+	return strings.TrimPrefix(e.String(), "UPGRADE_ELIGIBILITY_STATE_")
+}
+
+// StringToUpgradeEligibilityState maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToUpgradeEligibilityState(s string) controlplanev1.UpgradeEligibilityState {
+	if v, ok := controlplanev1.UpgradeEligibilityState_value["UPGRADE_ELIGIBILITY_STATE_"+s]; ok {
+		return controlplanev1.UpgradeEligibilityState(v)
+	}
+	return controlplanev1.UpgradeEligibilityState_UPGRADE_ELIGIBILITY_STATE_UNSPECIFIED
 }
 
 // FilterTypeToString maps a proto enum value to its TF string form.
@@ -387,6 +611,20 @@ func StringToACLResourceType(s string) dataplanev1.ACL_ResourceType {
 		return dataplanev1.ACL_ResourceType(v)
 	}
 	return dataplanev1.ACL_RESOURCE_TYPE_UNSPECIFIED
+}
+
+// ClusterFenceStateToString maps a proto enum value to its TF string form.
+func ClusterFenceStateToString(e dataplanev1.ClusterFenceState) string {
+	return strings.TrimPrefix(e.String(), "CLUSTER_FENCE_STATE_")
+}
+
+// StringToClusterFenceState maps a TF string back to the proto enum.
+// Returns the UNSPECIFIED value for unknown inputs.
+func StringToClusterFenceState(s string) dataplanev1.ClusterFenceState {
+	if v, ok := dataplanev1.ClusterFenceState_value["CLUSTER_FENCE_STATE_"+s]; ok {
+		return dataplanev1.ClusterFenceState(v)
+	}
+	return dataplanev1.ClusterFenceState_CLUSTER_FENCE_STATE_UNSPECIFIED
 }
 
 // ComponentStatusToString maps a proto enum value to its TF string form.
