@@ -84,8 +84,8 @@ runcmd:
   - curl -sL https://aka.ms/InstallAzureCLIDeb | bash
   # The zip of the TERRAFORM_VERSION in .tasks/tools.yml, checked against its
   # SHA-256 before it is unpacked. Update both together.
-  - curl -fsSL -o /tmp/terraform.zip https://releases.hashicorp.com/terraform/1.14.8/terraform_1.14.8_linux_amd64.zip
-  - echo "56a5d12f47cbc1c6bedb8f5426ae7d5df984d1929572c24b56f4c82e9f9bf709  /tmp/terraform.zip" | sha256sum -c - && unzip -o /tmp/terraform.zip terraform -d /usr/local/bin && rm /tmp/terraform.zip
+  - curl -fsSL -o /tmp/terraform.zip https://releases.hashicorp.com/terraform/1.16.7/terraform_1.16.7_linux_amd64.zip
+  - echo "5454efcf7fc87f0c2113111b9a5c7182f0ca1c6f0f23a1e110a50770a8fe473b  /tmp/terraform.zip" | sha256sum -c - && unzip -o /tmp/terraform.zip terraform -d /usr/local/bin && rm /tmp/terraform.zip
 EOF
   echo "azure-oidc-vm: creating $vm in $resource_group ($region), SSH from $my_ip only, no managed identity"
   az group create --subscription "$subscription" -n "$resource_group" -l "$region" -o none
