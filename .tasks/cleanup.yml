@@ -4,7 +4,7 @@ vars:
   # Redpanda Cloud credentials
   REDPANDA_CLIENT_ID: '{{.REDPANDA_CLIENT_ID | default ""}}'
   REDPANDA_CLIENT_SECRET: '{{.REDPANDA_CLIENT_SECRET | default ""}}'
-  REDPANDA_CLOUD_ENVIRONMENT: '{{.REDPANDA_CLOUD_ENVIRONMENT | default "prod"}}'
+  REDPANDA_CLOUD_ENVIRONMENT: '{{.REDPANDA_CLOUD_ENVIRONMENT | default "pre"}}'
 
   # AWS cleanup parameters
   VPC_ID: '{{.VPC_ID | default ""}}'
@@ -36,23 +36,35 @@ tasks:
   redpanda:status:
     desc: "Show current state of test resources with 'tfrp-' prefix"
     cmds:
-      - |
-        REDPANDA_CLOUD_ENVIRONMENT="{{.REDPANDA_CLOUD_ENVIRONMENT}}" \
-        {{.PATH_PREFIX}} go run ./scripts/cleanup_test_resources.go --status
+      - task: redpanda:sweep
+        vars: {SWEEP_FLAG: --status}
 
   redpanda:
     desc: "Delete test resources with 'tfrp-' prefix from Redpanda Cloud"
     cmds:
-      - |
-        REDPANDA_CLOUD_ENVIRONMENT="{{.REDPANDA_CLOUD_ENVIRONMENT}}" \
-        {{.PATH_PREFIX}} go run ./scripts/cleanup_test_resources.go
+      - task: redpanda:sweep
+        vars: {SWEEP_FLAG: ""}
 
   redpanda:dry:
     desc: "Dry run - show what test resources would be deleted (does not actually delete)"
     cmds:
+      - task: redpanda:sweep
+        vars: {SWEEP_FLAG: --dry-run}
+
+  # Every caller sets SWEEP_FLAG, the empty value included: an exported
+  # variable of the same name is a template variable too, and a word it adds
+  # here would replace the name filter or turn the sweep into a dry run.
+  redpanda:sweep:
+    internal: true
+    preconditions:
+      # A CLI variable can name prod too, so only the env template function,
+      # which reads go-task's own environment, shows what the caller exported.
+      - sh: '[ "{{.REDPANDA_CLOUD_ENVIRONMENT}}" != prod ] || [ "{{env "REDPANDA_CLOUD_ENVIRONMENT"}}" = prod ]'
+        msg: "cleanup refuses prod unless the caller exports it: export REDPANDA_CLOUD_ENVIRONMENT=prod to sweep prod"
+    cmds:
       - |
         REDPANDA_CLOUD_ENVIRONMENT="{{.REDPANDA_CLOUD_ENVIRONMENT}}" \
-        {{.PATH_PREFIX}} go run ./scripts/cleanup_test_resources.go --dry-run
+        {{.PATH_PREFIX}} go run ./scripts/cleanup_test_resources.go{{if .SWEEP_FLAG}} {{.SWEEP_FLAG}}{{end}}
 
   aws:
     desc: "Delete AWS resources created by terraform-aws-redpanda-byovpc module"
@@ -178,7 +190,7 @@ tasks:
       - echo ""
       - echo "Environment variables:"
       - echo "  REDPANDA_CLIENT_ID, REDPANDA_CLIENT_SECRET - Required for Redpanda Cloud"
-      - echo "  REDPANDA_CLOUD_ENVIRONMENT - Optional, defaults to 'prod'"
+      - echo "  REDPANDA_CLOUD_ENVIRONMENT - Optional, defaults to pre; prod only when exported"
       - echo "  VPC_ID - Optional for AWS cleanup, skips VPC resources if not provided"
       - echo "  AWS_REGION - Optional, defaults to 'us-east-1'"
       - echo "  PROJECT_ID - Required for GCP cleanup"
