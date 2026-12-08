@@ -118,6 +118,18 @@ If Redpanda has already added listeners to the cluster outside Terraform, adopti
 
 On AWS BYOC clusters `connection_type` is deprecated in favour of `connections`, and the provider warns at plan time while it is set. On every other cluster envelope `connection_type` remains the supported way to choose the network topology.
 
+### API gateway access
+
+`api_gateway_access` chooses whether Redpanda Console and the Data Plane API are reachable publicly or privately. Leave it out to get the default: a private gateway on a cluster with private access, a public one otherwise.
+
+Setting a mode on a new cluster, or changing the mode of an existing one, needs an organization that is enabled to set API gateway access. Contact Redpanda Support to have it enabled. Until then, such a create or update fails with `Setting API gateway access is not enabled for this organization`. Adding the mode an existing cluster already has to its configuration works in every organization, because the provider sends no request for it.
+
+Write the mode as `private` or `public`. Any capitalization is accepted, and so are the API's names `NETWORK_ACCESS_MODE_PRIVATE` and `NETWORK_ACCESS_MODE_PUBLIC`. Changing only the spelling plans no change.
+
+A cluster that an earlier provider version left tainted, with `Provider produced inconsistent result after apply` on `api_gateway_access`, stays tainted after upgrading. Run `terraform untaint` on it once the configuration is corrected.
+
+{{ tffile "examples/docs/cluster_api_gateway_access/main.tf" }}
+
 ### Disabling mTLS
 
 Removing a service's `mtls` block from the configuration does not disable mTLS: the provider rejects the change at plan time. Set `mtls.enabled = false` on the service to disable it, or restore the block to keep it.
