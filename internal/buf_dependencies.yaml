@@ -10,14 +10,14 @@
 
 cloudv2:
     remote: github.com/redpanda-data/cloudv2
-    sha: deea62d12e377be51f89cfeaea701254f9e1e5dc
+    sha: 36b40350a0b80f0b8003735b6e61bd4f899e8de5
 console:
     remote: github.com/redpanda-data/console
-    sha: 7e55402eee59044b73d1f219adabbf0166d4adbe
+    sha: 027d9212f9325c066654dd6f78c6d41796bbb9da
 buf_modules:
     buf.build/bufbuild/protovalidate: 435963d16310
-    buf.build/grpc-ecosystem/grpc-gateway: a1ecdc58eccd
-    buf.build/redpandadata/cloud: 1ed314192e59
+    buf.build/grpc-ecosystem/grpc-gateway: a48fcebcf8f1
+    buf.build/redpandadata/cloud: eb6498b4fb80
     buf.build/redpandadata/common: 6e06f84ad823
-    buf.build/redpandadata/core: 973b760dcc8a
-    buf.build/redpandadata/dataplane: 06b241672bab
+    buf.build/redpandadata/core: 2c3f40aaf533
+    buf.build/redpandadata/dataplane: 2d5142d8348c

@@ -203,6 +203,12 @@ adp_api:
 rpsql:
   fields:
     version: {}
+    cloud_identity:
+      todo: true
+    external_iceberg_catalog_statuses:
+      todo: true
+    external_iceberg_catalogs:
+      todo: true
 sandbox:
   todo: true
 
@@ -219,3 +225,18 @@ redpanda_connect:
         cidr: {}
         port_start: {}
         port_end: {}
+
+
+# --- New proto fields (auto-added by schemagen -todo) ---
+last_upgrade_completed_at:
+  todo: true
+last_upgrade_started_at:
+  todo: true
+maintenance_notifications:
+  todo: true
+next_maintenance_window:
+  todo: true
+redpanda_cloud_provider_tags:
+  todo: true
+upgrade_eligibility:
+  todo: true

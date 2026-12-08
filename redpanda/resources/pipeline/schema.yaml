@@ -100,3 +100,10 @@ allow_deletion:
   optional: true
   computed: true
   default: false
+
+
+# --- New proto fields (auto-added by schemagen -todo) ---
+created_by:
+  todo: true
+egress:
+  todo: true
