@@ -223,6 +223,11 @@ var validatorRegistry = map[string]ValidatorDef{
 		Imports:  []string{validatorsImport},
 		AttrType: "String",
 	},
+	"NetworkAccessMode": {
+		Expr:     "validators.NetworkAccessModeValidator{}",
+		Imports:  []string{validatorsImport},
+		AttrType: "String",
+	},
 	"DurationCanonical": {
 		Expr:     "validators.DurationCanonicalValidator{}",
 		Imports:  []string{validatorsImport},

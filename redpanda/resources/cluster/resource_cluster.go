@@ -204,6 +204,7 @@ func (c *Cluster) Create(ctx context.Context, req resource.CreateRequest, resp *
 		resp.Diagnostics.AddError("failed to generate model for state during cluster.Create", "")
 		return
 	}
+	state.KeepConfiguredSpellings(&plan)
 	state.Tags = clustermodel.RetainConfiguredTags(state.Tags, stampConfiguredTags(ctx, req.Config, resp.Private, resp.Private, &resp.Diagnostics))
 	tflog.Info(ctx, "cluster created", map[string]any{"cluster_id": clusterID})
 	// ModifyPlan is skipped on create, so the connections-managed marker
@@ -245,6 +246,7 @@ func (c *Cluster) Read(ctx context.Context, req resource.ReadRequest, resp *reso
 		resp.Diagnostics.AddError("failed to generate model for state during cluster.Read", "")
 		return
 	}
+	state.KeepConfiguredSpellings(&model)
 	state.Tags = clustermodel.RetainConfiguredTags(state.Tags, configuredTagKeys(ctx, req.Private, &resp.Diagnostics))
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 	resp.Diagnostics.Append(c.recordAgentManagedIfMissing(ctx, cl, req.Private, resp.Private)...)
@@ -372,6 +374,7 @@ func (c *Cluster) Update(ctx context.Context, req resource.UpdateRequest, resp *
 		resp.Diagnostics.AddError("failed to generate model for state during cluster.Update", "")
 		return
 	}
+	newState.KeepConfiguredSpellings(&plan)
 	newState.Tags = clustermodel.RetainConfiguredTags(newState.Tags, stampConfiguredTags(ctx, req.Config, req.Private, resp.Private, &resp.Diagnostics))
 	tflog.Info(ctx, "cluster updated", map[string]any{"cluster_id": plan.ID.ValueString()})
 	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
@@ -578,6 +581,10 @@ func (c *Cluster) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest
 		resp.Diagnostics.Append(c.byocPreflight(ctx, clusterType, cloudProvider)...)
 		return
 	}
+	keepGatewaySpelling(ctx, req, resp)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	guardTransition := func(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 		guardCustomerManagedResourcesTransition(ctx, req, resp, c.networkHasCMR)
 	}
@@ -720,4 +727,23 @@ func stateDescriptionSuffix(cl *controlplanev1.Cluster) string {
 		return ": " + d
 	}
 	return ""
+}
+
+// keepGatewaySpelling plans no change for an api_gateway_access that names
+// the mode state already holds in another spelling. Terraform accepts a
+// planned value that differs from the configuration only when it is the
+// prior value, which is what makes this legal.
+func keepGatewaySpelling(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	attr := path.Root("api_gateway_access")
+	var planned, prior types.String
+	resp.Diagnostics.Append(resp.Plan.GetAttribute(ctx, attr, &planned)...)
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, attr, &prior)...)
+	if resp.Diagnostics.HasError() || planned.IsNull() || planned.IsUnknown() || prior.IsNull() || planned.Equal(prior) {
+		return
+	}
+	want, okWant := enums.CanonicalNetworkAccessMode(planned.ValueString())
+	have, okHave := enums.CanonicalNetworkAccessMode(prior.ValueString())
+	if okWant && okHave && want == have {
+		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, attr, prior)...)
+	}
 }
