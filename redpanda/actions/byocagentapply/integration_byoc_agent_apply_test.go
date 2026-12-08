@@ -238,7 +238,7 @@ func TestIntegration_ByocAgentApply_RejectsNotReadyAtPlan(t *testing.T) {
 		want  string
 	}{
 		{"upgrading", controlplanev1.Cluster_STATE_UPGRADING, "", `(?s)state\s+STATE_UPGRADING`},
-		{"failed", controlplanev1.Cluster_STATE_FAILED, "agent never registered", `agent never registered`},
+		{"failed", controlplanev1.Cluster_STATE_FAILED, "agent never registered", `(?s)agent\s+never\s+registered`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv, factories := integration.Setup(t)
