@@ -27,7 +27,7 @@ Enables the provisioning and management of Redpanda clusters on AWS and GCP. A c
 ### Optional
 
 - `allow_deletion` (Boolean) Whether Terraform may destroy this resource. Defaults to false; set to true to enable destruction. After `terraform import`, defaults to false — set to true in your config before running `terraform destroy`.
-- `api_gateway_access` (String) Network access mode for an endpoint.
+- `api_gateway_access` (String) Whether the cluster's API gateway endpoints (Redpanda Console, the Data Plane API) are exposed publicly or privately: `public` or `private`. Any capitalization is accepted, as is the API's own name for the mode (`NETWORK_ACCESS_MODE_PUBLIC`, `NETWORK_ACCESS_MODE_PRIVATE`), and state keeps the spelling the configuration uses. A cluster created without it gets a private gateway when it has private access and a public one otherwise, and reports that mode by the API's name; removing it from the configuration later leaves the cluster's mode as it is. A private gateway needs a cluster with private access. Redpanda Cloud accepts a mode on a new cluster, and any later change of the mode, only from organizations enabled to set API gateway access, which Redpanda Support turns on by request. A public gateway on a cluster with private access, and any later change of the mode, also need the permission to set API gateway access.
 - `aws_private_link` (Attributes) AWS PrivateLink specification. (see [below for nested schema](#nestedatt--aws_private_link))
 - `azure_private_link` (Attributes) Azure Private Link configuration (see [below for nested schema](#nestedatt--azure_private_link))
 - `cloud_storage` (Attributes) Cloud Storage configuration (see [below for nested schema](#nestedatt--cloud_storage))
@@ -2801,6 +2801,49 @@ Migrating a legacy public cluster to `connections` (including adding a private l
 If Redpanda has already added listeners to the cluster outside Terraform, adopting that topology 1:1 into `connections` plans one update that sends no request: it refreshes `connection_type` to the value the API reports for the new topology.
 
 On AWS BYOC clusters `connection_type` is deprecated in favour of `connections`, and the provider warns at plan time while it is set. On every other cluster envelope `connection_type` remains the supported way to choose the network topology.
+
+### API gateway access
+
+`api_gateway_access` chooses whether Redpanda Console and the Data Plane API are reachable publicly or privately. Leave it out to get the default: a private gateway on a cluster with private access, a public one otherwise.
+
+Setting a mode on a new cluster, or changing the mode of an existing one, needs an organization that is enabled to set API gateway access. Contact Redpanda Support to have it enabled. Until then, such a create or update fails with `Setting API gateway access is not enabled for this organization`. Adding the mode an existing cluster already has to its configuration works in every organization, because the provider sends no request for it.
+
+Write the mode as `private` or `public`. Any capitalization is accepted, and so are the API's names `NETWORK_ACCESS_MODE_PRIVATE` and `NETWORK_ACCESS_MODE_PUBLIC`. Changing only the spelling plans no change.
+
+A cluster that an earlier provider version left tainted, with `Provider produced inconsistent result after apply` on `api_gateway_access`, stays tainted after upgrading. Run `terraform untaint` on it once the configuration is corrected.
+
+```terraform
+provider "redpanda" {}
+
+resource "redpanda_resource_group" "example" {
+  name = "example-resource-group"
+}
+
+resource "redpanda_network" "example" {
+  name              = "example-network"
+  resource_group_id = redpanda_resource_group.example.id
+  cloud_provider    = "aws"
+  region            = "us-west-2"
+  cluster_type      = "dedicated"
+  cidr_block        = "10.0.0.0/20"
+}
+
+# A private cluster gets a private gateway by default. A public gateway on it
+# needs an organization that Redpanda Support has enabled to set API gateway
+# access.
+resource "redpanda_cluster" "example" {
+  name               = "example-cluster"
+  resource_group_id  = redpanda_resource_group.example.id
+  network_id         = redpanda_network.example.id
+  cloud_provider     = "aws"
+  region             = "us-west-2"
+  cluster_type       = "dedicated"
+  connection_type    = "private"
+  api_gateway_access = "public"
+  throughput_tier    = "tier-1-aws-v2-arm"
+  zones              = ["us-west-2a", "us-west-2b", "us-west-2c"]
+}
+```
 
 ### Disabling mTLS
 

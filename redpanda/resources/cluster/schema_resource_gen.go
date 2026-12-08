@@ -765,10 +765,11 @@ func ResourceClusterSchema(ctx context.Context) schema.Schema {
 			},
 
 			"api_gateway_access": schema.StringAttribute{
-				Description:   "Network access mode for an endpoint.",
+				Description:   "Whether the cluster's API gateway endpoints (Redpanda Console, the Data Plane API) are exposed publicly or privately: `public` or `private`. Any capitalization is accepted, as is the API's own name for the mode (`NETWORK_ACCESS_MODE_PUBLIC`, `NETWORK_ACCESS_MODE_PRIVATE`), and state keeps the spelling the configuration uses. A cluster created without it gets a private gateway when it has private access and a public one otherwise, and reports that mode by the API's name; removing it from the configuration later leaves the cluster's mode as it is. A private gateway needs a cluster with private access. Redpanda Cloud accepts a mode on a new cluster, and any later change of the mode, only from organizations enabled to set API gateway access, which Redpanda Support turns on by request. A public gateway on a cluster with private access, and any later change of the mode, also need the permission to set API gateway access.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Validators:    []validator.String{validators.NetworkAccessModeValidator{}},
 			},
 
 			"aws_private_link": schema.SingleNestedAttribute{
