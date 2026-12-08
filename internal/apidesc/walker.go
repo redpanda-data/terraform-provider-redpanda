@@ -41,6 +41,48 @@ type Schema struct {
 	AdditionalProperties *Schema            `yaml:"additionalProperties,omitempty"`
 }
 
+// UnmarshalYAML accepts two OpenAPI 3.1 shapes. A boolean where a schema is
+// expected, as in `additionalProperties: false`, carries no description and
+// decodes to an empty Schema. A `type` list such as [string, "null"] decodes
+// to its first non-null member.
+func (s *Schema) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode && n.Tag == "!!bool" {
+		return nil
+	}
+	var raw struct {
+		Ref                  string             `yaml:"$ref"`
+		Type                 yaml.Node          `yaml:"type"`
+		Description          string             `yaml:"description"`
+		Title                string             `yaml:"title"`
+		Properties           map[string]*Schema `yaml:"properties"`
+		Items                *Schema            `yaml:"items"`
+		AdditionalProperties *Schema            `yaml:"additionalProperties"`
+	}
+	if err := n.Decode(&raw); err != nil {
+		return err
+	}
+	*s = Schema{
+		Ref:                  raw.Ref,
+		Description:          raw.Description,
+		Title:                raw.Title,
+		Properties:           raw.Properties,
+		Items:                raw.Items,
+		AdditionalProperties: raw.AdditionalProperties,
+	}
+	if raw.Type.Kind == yaml.ScalarNode {
+		s.Type = raw.Type.Value
+	}
+	if raw.Type.Kind == yaml.SequenceNode {
+		for _, member := range raw.Type.Content {
+			if member.Value != "null" {
+				s.Type = member.Value
+				break
+			}
+		}
+	}
+	return nil
+}
+
 // Spec is the minimal OpenAPI 3 envelope. Only components.schemas is read.
 type Spec struct {
 	Components struct {
