@@ -13,17 +13,29 @@ mkdir -p "$TASK_DIR"
 mkdir -p .build/
 
 # If the correct version of task is installed already (is in PATH), use it instead of downloading.
-# This avoids obsolete downloads of task in CI, where we install it in Dockerfile.
 if command -v task > /dev/null  && [[ $(task --version | awk '{print $3}') == "${VERSION}" ]]; then
   TASK=$(which task)
 fi
 
 if [[ ! -x $TASK ]] || [[ $($TASK --version | awk '{print $3}') != "${VERSION}" ]]; then
   echo "--- updating task to ${VERSION}"
-  if ! sh -c "$(curl --retry 5 --retry-delay 0 --retry-max-time 60 --location https://raw.githubusercontent.com/go-task/task/refs/tags/${VERSION}/install-task.sh)" -- -d -b "${TASK_DIR}" "${VERSION}"; then
-    echo "--- primary source failed, falling back to taskfile.dev"
-    sh -c "$(curl --retry 5 --retry-delay 0 --retry-max-time 60 --location https://taskfile.dev/install.sh)" -- -d -b "${TASK_DIR}" "${VERSION}"
-  fi
+  os=$(uname -s | tr '[:upper:]' '[:lower:]')
+  case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=amd64 ;; esac
+  asset="task_${os}_${arch}.tar.gz"
+  # The sha256 of each asset, from the release's task_checksums.txt. Bumping
+  # .taskversion without new lines here fails the bootstrap.
+  case "${VERSION}_${asset}" in
+    v3.40.0_task_darwin_amd64.tar.gz) want=7c0063b5371e5b38aea7d3a01a6becaf150100f3ce213eb43da00e8ad13d0ed1 ;;
+    v3.40.0_task_darwin_arm64.tar.gz) want=f9a4d1a83047b149274c8e6ee57ab32c7670492db58a5b9074d62042b8db5a1b ;;
+    v3.40.0_task_linux_amd64.tar.gz)  want=3ed714f29300f2498a9d14cbfc5aeb9142ad3407b8ed970f5bc6edf1c4157bdd ;;
+    v3.40.0_task_linux_arm64.tar.gz)  want=e4bcfc84c3f85475527ce57df24099dc83677c37d6e393172fde1a76f298def8 ;;
+    *) echo "no pinned sha256 for task ${VERSION} ${asset}; add it from the release's task_checksums.txt" >&2; exit 1 ;;
+  esac
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+  "${SCRIPT_DIR}/scripts/fetch-verified.sh" "https://github.com/go-task/task/releases/download/${VERSION}/${asset}" "$want" "$tmp/$asset"
+  tar -xzf "$tmp/$asset" -C "$TASK_DIR" task
+  TASK="${TASK_DIR}/task"
 fi
 
 if ! command -v realpath &>/dev/null; then
