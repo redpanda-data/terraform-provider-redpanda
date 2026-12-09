@@ -82,9 +82,10 @@ package_update: true
 packages: [jq, openssl, unzip, rsync, curl, gnupg, ca-certificates]
 runcmd:
   - curl -sL https://aka.ms/InstallAzureCLIDeb | bash
-  - curl -fsSL https://apt.releases.hashicorp.com/gpg | gpg --dearmor -o /usr/share/keyrings/hashicorp.gpg
-  - echo "deb [signed-by=/usr/share/keyrings/hashicorp.gpg] https://apt.releases.hashicorp.com $(. /etc/os-release && echo $VERSION_CODENAME) main" > /etc/apt/sources.list.d/hashicorp.list
-  - apt-get update && apt-get install -y terraform
+  # The zip of the TERRAFORM_VERSION in .tasks/tools.yml, checked against its
+  # SHA-256 before it is unpacked. Update both together.
+  - curl -fsSL -o /tmp/terraform.zip https://releases.hashicorp.com/terraform/1.14.8/terraform_1.14.8_linux_amd64.zip
+  - echo "56a5d12f47cbc1c6bedb8f5426ae7d5df984d1929572c24b56f4c82e9f9bf709  /tmp/terraform.zip" | sha256sum -c - && unzip -o /tmp/terraform.zip terraform -d /usr/local/bin && rm /tmp/terraform.zip
 EOF
   echo "azure-oidc-vm: creating $vm in $resource_group ($region), SSH from $my_ip only, no managed identity"
   az group create --subscription "$subscription" -n "$resource_group" -l "$region" -o none
