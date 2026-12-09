@@ -13,7 +13,7 @@ vars:
   TFPLUGINDOCS_VERSION: "v0.24.0"
   # install:terraform verifies the download against a SHA-256 recorded for
   # this version; add the new checksums there when changing it.
-  TERRAFORM_VERSION: "1.14.8"
+  TERRAFORM_VERSION: "1.16.7"
   GORELEASER_VERSION: latest
 
   GORELEASER_INSTALL_DIR: '{{ .BUILD_ROOT }}/tools/goreleaser/{{.GORELEASER_VERSION}}'
@@ -137,10 +137,10 @@ tasks:
         # SHA-256 of each zip, from the release's SHA256SUMS file. Add the
         # new version here when TERRAFORM_VERSION changes.
         case '{{.TERRAFORM_VERSION}}_{{.TF_OS}}_{{.TF_ARCH}}' in
-          1.14.8_linux_amd64) sum=56a5d12f47cbc1c6bedb8f5426ae7d5df984d1929572c24b56f4c82e9f9bf709 ;;
-          1.14.8_linux_arm64) sum=c953171cde6b25ca0448c3b29a90d2f46c0310121e18742ec8f89631768e770c ;;
-          1.14.8_darwin_amd64) sum=26dd7593d22e9d99ec09380f0869718f649be7b7f954d888611335e6a84961f8 ;;
-          1.14.8_darwin_arm64) sum=5593670a2d42323847bfb216db17c73a44df201a62f7587928bae16adeabba23 ;;
+          1.16.7_linux_amd64) sum=5454efcf7fc87f0c2113111b9a5c7182f0ca1c6f0f23a1e110a50770a8fe473b ;;
+          1.16.7_linux_arm64) sum=2d6a3f1098de94f1672aaa4e6873ef91ade9eac38851d3a403e2009193208de4 ;;
+          1.16.7_darwin_amd64) sum=d17d1053bcbde650a8a919b7218ef2886eac76c474306e9ecd8bd64427408741 ;;
+          1.16.7_darwin_arm64) sum=81e98d9186e0cd1bc88caeb2403453fdd4bdeedd574ca4dbe8fb6a2880c9c51a ;;
           *) echo "no checksum recorded for terraform {{.TERRAFORM_VERSION}} on {{.TF_OS}}_{{.TF_ARCH}}" >&2; rm -rf "$tmp"; exit 1 ;;
         esac
         if command -v sha256sum >/dev/null 2>&1; then check="sha256sum -c -"; else check="shasum -a 256 -c -"; fi
