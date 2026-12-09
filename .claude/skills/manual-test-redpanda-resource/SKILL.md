@@ -171,7 +171,7 @@ Run each step. Record outcome and a relevant output snippet in `results.md` imme
 | 8 | Re-import: `terraform import redpanda_<name>.test <id>[,<cluster_id>]` | Import succeeds. Subsequent `terraform plan` reports `No changes`. |
 | 9 | Drift detection: mutate the resource out-of-band (rpk / console / API) → `terraform plan` | Plan detects the drift. (For some immutable attributes this means RequiresReplace.) |
 | 10 | `terraform destroy` | Fresh: resource and cluster torn down. **Reuse: only the resource(s) you added are destroyed — the cluster stays up.** Verify in the Cloud console before declaring step 10 done. |
-| 11 | Cleanup verification: `REDPANDA_CLOUD_ENVIRONMENT=pre task cleanup:redpanda:dry` | No stale `tfrp-*` clusters. If any, run `task cleanup:redpanda` and `task cleanup:aws:ci`. **Always set `REDPANDA_CLOUD_ENVIRONMENT=pre` for cleanup** (the taskfile defaults `REDPANDA_CLOUD_ENVIRONMENT` to `prod` for cleanup targets, which will fail auth with preprod creds). |
+| 11 | Cleanup verification: `REDPANDA_CLOUD_ENVIRONMENT=pre task cleanup:redpanda:dry` | No stale `tfrp-*` clusters. If any, run `task cleanup:redpanda` and `task cleanup:aws:ci`. The cleanup tasks default `REDPANDA_CLOUD_ENVIRONMENT` to `pre` and accept `prod` only when it is exported, never as a CLI variable. |
 
 ## 6. Upgrade scenario (required for extension or refactor branches)
 

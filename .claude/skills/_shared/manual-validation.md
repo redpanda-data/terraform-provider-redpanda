@@ -40,7 +40,7 @@ Requires `REDPANDA_CLIENT_ID` / `REDPANDA_CLIENT_SECRET` for the preprod org, wi
 ```bash
 export REDPANDA_CLIENT_ID=<authorized id>
 export REDPANDA_CLIENT_SECRET=<authorized secret>
-export REDPANDA_CLOUD_ENVIRONMENT=pre    # required — defaults to prod otherwise
+export REDPANDA_CLOUD_ENVIRONMENT=pre    # the acc tests have no default; cleanup defaults to pre
 # Plus AWS/GCP creds per target
 ```
 
