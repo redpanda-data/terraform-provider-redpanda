@@ -39,6 +39,7 @@ tasks:
         REDPANDA_CLIENT_SECRET="dummy_secret" \
         TF_ACC_TERRAFORM_PATH="{{.BUILD_ROOT}}/bin/terraform" \
         {{.PATH_PREFIX}} go test -race -short -timeout 10m ./...
+      - ./.claude/skills/review/project_test.sh
       # The sweepers are modules of their own, which ./... does not reach.
       - |
         set -e

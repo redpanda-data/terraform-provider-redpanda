@@ -58,7 +58,7 @@ The script returns `{ candidates, prior, failed, counts }`: every candidate ever
 
 ## Phase 3: triage, in the session
 
-Read the result through a compact projection, not in full: `python3 .claude/skills/review/project.py <output file>` prints one line per candidate, `file:line | category | angle | summary`, then the prior findings by status and the failed finders. Open a candidate's `failure_scenario` and `evidence` only when the summary does not settle it. This is what keeps the session's context small; the file on disk saves nothing by itself.
+Read the result through a compact projection, not in full: `python3 .claude/skills/review/project.py <output file>` prints one line per candidate, `file:line | category | angle | summary`, then the prior findings by status, the failed finders, the counts, and the workflow's agent count and token total for the delegation ledger. Open a candidate's `failure_scenario` and `evidence` only when the summary does not settle it. This is what keeps the session's context small; the file on disk saves nothing by itself.
 
 Then, for the whole list:
 
