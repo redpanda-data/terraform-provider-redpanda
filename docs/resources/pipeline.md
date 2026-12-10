@@ -31,7 +31,7 @@ Pipeline represents a Redpanda Connect pipeline
 ### Read-Only
 
 - `id` (String) Pipeline ID. Must match pattern `^[A-Za-z0-9-_/]+$`.
-- `status` (Attributes) Pipeline status may contain an error message. (see [below for nested schema](#nestedatt--status))
+- `status` (Attributes) Pipeline status may contain an error message. If an egress gateway of a started pipeline becomes unavailable, the pipeline is `STATE_STARTING` until the gateway is available again, and `error` names the gateway. (see [below for nested schema](#nestedatt--status))
 - `url` (String) URL to connect to the pipeline, for example, via http_server. May be empty if no http_server is used.
 
 <a id="nestedatt--resources"></a>

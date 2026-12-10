@@ -842,6 +842,13 @@ rpsql:
       validator:
         - "ClearedWhenDisabled{enabled: rpsql.enabled}"
 
+    cloud_identity:
+      todo: true
+    external_iceberg_catalog_statuses:
+      todo: true
+    external_iceberg_catalogs:
+      todo: true
+
 maintenance_window_config:
   optional: true
   computed: true
@@ -1026,3 +1033,18 @@ redpanda_connect:
           # CP stores 0 but echoes port_end=port_start on read; a known 0 in
           # the plan can never survive apply. Omit port_end for single-port.
           validator: "Int32AtLeast{n: 1}"
+
+
+# --- New proto fields (auto-added by schemagen -todo) ---
+last_upgrade_completed_at:
+  todo: true
+last_upgrade_started_at:
+  todo: true
+maintenance_notifications:
+  todo: true
+next_maintenance_window:
+  todo: true
+redpanda_cloud_provider_tags:
+  todo: true
+upgrade_eligibility:
+  todo: true

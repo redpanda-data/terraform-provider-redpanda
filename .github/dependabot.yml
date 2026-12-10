@@ -6,3 +6,7 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
+    # The buf-generated modules move with internal/buf_dependencies.yaml
+    # and the generated code, through `task generate:bump-deps`.
+    ignore:
+      - dependency-name: "buf.build/gen/go/*"

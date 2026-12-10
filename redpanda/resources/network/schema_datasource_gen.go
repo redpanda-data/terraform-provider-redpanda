@@ -37,7 +37,7 @@ func DatasourceNetworkSchema(_ context.Context) schema.Schema {
 			},
 
 			"cidr_block": schema.StringAttribute{
-				Description: "Network CIDR from where public and private subnets are derived. At least a 21 bits CIDR is required.",
+				Description: "Network CIDR from where public and private subnets are derived. Must be a private IPv4 CIDR with a prefix length between /16 and /20.",
 				Computed:    true,
 				Validators: []validator.String{stringvalidator.RegexMatches(
 					regexp.MustCompile(`^(\d{1,3}\.){3}\d{1,3}/(\d{1,2})$`),
