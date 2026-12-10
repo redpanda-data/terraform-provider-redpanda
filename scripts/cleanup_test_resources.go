@@ -48,15 +48,11 @@ func main() {
 
 	clientID := os.Getenv("REDPANDA_CLIENT_ID")
 	clientSecret := os.Getenv("REDPANDA_CLIENT_SECRET")
-	cloudEnv := os.Getenv("REDPANDA_CLOUD_ENVIRONMENT")
-
 	if clientID == "" || clientSecret == "" {
 		log.Fatal("REDPANDA_CLIENT_ID and REDPANDA_CLIENT_SECRET must be set")
 	}
 
-	if cloudEnv == "" {
-		cloudEnv = "prod"
-	}
+	cloudEnv := cloudEnvironment(os.Getenv("REDPANDA_CLOUD_ENVIRONMENT"))
 
 	fmt.Printf("Connecting to Redpanda Cloud (%s)...\n", cloudEnv)
 
@@ -362,4 +358,13 @@ func processResources[T any](h resourceHandler[T], statusOnly, dryRun bool) (sta
 func isNotFound(err error) bool {
 	s, ok := status.FromError(err)
 	return ok && s.Code() == codes.NotFound
+}
+
+// cloudEnvironment defaults to the preprod org, so a direct run with the
+// variable unset never sweeps prod; prod has to be named.
+func cloudEnvironment(value string) string {
+	if value == "" {
+		return "pre"
+	}
+	return value
 }

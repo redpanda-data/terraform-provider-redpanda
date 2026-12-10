@@ -1,3 +1,18 @@
+# Lock files are gitignored, so the pin alone keeps a plain terraform init
+# from adopting the next google major unseen; the module itself allows >= 5.26.
+terraform {
+  required_providers {
+    google = {
+      source  = "hashicorp/google"
+      version = "~> 8.0"
+    }
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.5"
+    }
+  }
+}
+
 # An empty google_credentials_base64 leaves credentials null, so the google
 # provider uses GOOGLE_OAUTH_ACCESS_TOKEN, else the first of GOOGLE_CREDENTIALS,
 # GOOGLE_CLOUD_KEYFILE_JSON and GCLOUD_KEYFILE_JSON set in the environment, and

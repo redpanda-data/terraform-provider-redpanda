@@ -273,7 +273,9 @@ tasks:
       - |
         export PATH="{{.BUILD_ROOT}}/bin:$PATH"
         cd redpanda/tests/testdata/network/gcp
-        terraform init
+        # -upgrade: the gitignored lock file may pin an earlier google major
+        # than the stack's constraint, and a plain init then refuses.
+        terraform init -upgrade
         TF_VAR_google_credentials_base64="${GOOGLE_CREDENTIALS_BASE64:-}" \
         terraform apply -auto-approve \
           -var "project_id={{.PROJECT_ID}}" \

@@ -14,7 +14,7 @@ vars:
   # install:terraform verifies the download against a SHA-256 recorded for
   # this version; add the new checksums there when changing it.
   TERRAFORM_VERSION: "1.16.7"
-  GORELEASER_VERSION: latest
+  GORELEASER_VERSION: v2.20.5
 
   GORELEASER_INSTALL_DIR: '{{ .BUILD_ROOT }}/tools/goreleaser/{{.GORELEASER_VERSION}}'
 
@@ -27,10 +27,29 @@ tasks:
       GOLANG_URL_DEFAULT: https://go.dev/dl/go{{.GO_VERSION}}.{{OS}}-{{ARCH}}.tar.gz
       GOLANG_URL: '{{default .GOLANG_URL_DEFAULT .GOLANG_URL}}'
     cmds:
-      - rm -rf {{.GO_BUILD_ROOT}}
-      - mkdir -p '{{.GO_BUILD_ROOT}}'
-      - curl -sSLf --retry 3 --retry-connrefused --retry-delay 2 '{{.GOLANG_URL}}' | tar -xz -C '{{.GO_BUILD_ROOT}}' --strip 1
+      - |
+        set -eu
+        asset="go{{.GO_VERSION}}.{{OS}}-{{ARCH}}.tar.gz"
+        # The sha256 of each asset, from https://go.dev/dl/?mode=json. Bumping
+        # GO_VERSION without new lines here fails the install.
+        case "$asset" in
+          go1.27.3.darwin-amd64.tar.gz) want=b6f8e931e4ab497fcde6da8ae4499a58f9d258e55c8a80824a516eae5950a750 ;;
+          go1.27.3.darwin-arm64.tar.gz) want=dd3908cf20959d798c1e06ebe5b72213f0505ce01373b40ce3110975a6cd99c2 ;;
+          go1.27.3.linux-amd64.tar.gz) want=65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40 ;;
+          go1.27.3.linux-arm64.tar.gz) want=a06e99309dbcbdca1a8ccd2282c3ee146e55930886e26b4f1193269587165f49 ;;
+          *) echo "no pinned sha256 for $asset; add it from https://go.dev/dl/?mode=json" >&2; exit 1 ;;
+        esac
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        ./scripts/fetch-verified.sh '{{.GOLANG_URL}}' "$want" "$tmp/$asset"
+        rm -rf '{{.GO_BUILD_ROOT}}'
+        mkdir -p '{{.GO_BUILD_ROOT}}'
+        tar -xzf "$tmp/$asset" -C '{{.GO_BUILD_ROOT}}' --strip 1
+        printf '%s  %s\n' "$want" "$asset" > '{{.GO_BUILD_ROOT}}/.verified-sha256'
     status:
+      # The marker comes first in every verified tool's list: a toolchain
+      # installed any other way is replaced by a verified download, unrun.
+      - grep -qs ' go{{.GO_VERSION}}\.' '{{.GO_BUILD_ROOT}}/.verified-sha256'
       - test -f '{{.GO_BUILD_ROOT}}/bin/go'
       - '[[ $(GOTOOLCHAIN=local {{.GO_BUILD_ROOT}}/bin/go version) == *"go version go{{ .GO_VERSION }}"* ]]'
 
@@ -51,11 +70,37 @@ tasks:
     run: once
     cmds:
       - echo "Installing golangci-lint {{.GOLANGCI_LINT_VERSION}}..."
-      - mkdir -p {{ .BUILD_ROOT}}/bin
-      - curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b "{{ .BUILD_ROOT }}"/bin v{{ .GOLANGCI_LINT_VERSION }}
+      - |
+        set -eu
+        os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+        case "$(uname -m)" in
+          x86_64|amd64) arch=amd64 ;;
+          aarch64|arm64) arch=arm64 ;;
+          *) arch="$(uname -m)" ;;
+        esac
+        asset="golangci-lint-{{.GOLANGCI_LINT_VERSION}}-${os}-${arch}.tar.gz"
+        # The sha256 of each asset, from the release's checksums file. Bumping
+        # GOLANGCI_LINT_VERSION without new lines here fails the install.
+        case "$asset" in
+          golangci-lint-2.15.0-darwin-amd64.tar.gz) want=767b899a28285e88ded2823d5dcc4bc5ef681173eb2d80f029a7b17ee4ece3b8 ;;
+          golangci-lint-2.15.0-darwin-arm64.tar.gz) want=d1e409481a8ca846c4bc97e781eb5cb1bd5c23353a0b3977a1cbda1b1b6447d5 ;;
+          golangci-lint-2.15.0-linux-amd64.tar.gz) want=9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea ;;
+          golangci-lint-2.15.0-linux-arm64.tar.gz) want=b4d8f17068b35ee6060cc2f69a16fb48740d706fbba81661c318649c114a6998 ;;
+          *) echo "no pinned sha256 for $asset; add it from golangci-lint-{{.GOLANGCI_LINT_VERSION}}-checksums.txt" >&2; exit 1 ;;
+        esac
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        ./scripts/fetch-verified.sh "https://github.com/golangci/golangci-lint/releases/download/v{{.GOLANGCI_LINT_VERSION}}/$asset" "$want" "$tmp/$asset"
+        mkdir -p '{{.BUILD_ROOT}}/bin'
+        # Only the binary: .build/bin is on the PATH of every task.
+        tar -xzf "$tmp/$asset" -C '{{.BUILD_ROOT}}/bin' --strip 1 "${asset%.tar.gz}/golangci-lint"
+        printf '%s  %s\n' "$want" "$asset" > '{{.BUILD_ROOT}}/bin/.golangci-lint.verified-sha256'
       - echo "golangci-lint installed successfully"
     status:
-      - '[ -f ''{{ .BUILD_ROOT }}/bin'' ] || command -v {{ .BUILD_ROOT }}/bin/golangci-lint >/dev/null 2>&1'
+      # The marker exists only for an archive that matched its pin, so a
+      # binary installed any other way is replaced.
+      - grep -qs ' golangci-lint-{{.GOLANGCI_LINT_VERSION}}-' '{{ .BUILD_ROOT }}/bin/.golangci-lint.verified-sha256'
+      - test -x '{{ .BUILD_ROOT }}/bin/golangci-lint'
       - '[[ $({{ .BUILD_ROOT }}/bin/golangci-lint --version) == *"version {{ .GOLANGCI_LINT_VERSION }} built"* ]]'
 
   install:buf:
@@ -112,11 +157,6 @@ tasks:
   install:terraform:
     desc: "Install Terraform CLI (pinned) so tfplugindocs uses PATH and skips hc-install's PGP verification"
     run: once
-    vars:
-      TF_ARCH:
-        sh: 'case "$(uname -m)" in x86_64) echo amd64 ;; aarch64|arm64) echo arm64 ;; *) echo "$(uname -m)" ;; esac'
-      TF_OS:
-        sh: uname -s | tr '[:upper:]' '[:lower:]'
     cmds:
       - mkdir -p '{{.BUILD_ROOT}}/bin'
       - echo "Installing Terraform {{.TERRAFORM_VERSION}}..."
@@ -130,25 +170,32 @@ tasks:
           fi
         fi
       - |
-        tmp=$(mktemp -d)
-        curl -sSLf --retry 3 --retry-connrefused --retry-delay 2 \
-          "https://releases.hashicorp.com/terraform/{{.TERRAFORM_VERSION}}/terraform_{{.TERRAFORM_VERSION}}_{{.TF_OS}}_{{.TF_ARCH}}.zip" \
-          -o "$tmp/terraform.zip"
-        # SHA-256 of each zip, from the release's SHA256SUMS file. Add the
-        # new version here when TERRAFORM_VERSION changes.
-        case '{{.TERRAFORM_VERSION}}_{{.TF_OS}}_{{.TF_ARCH}}' in
-          1.16.7_linux_amd64) sum=5454efcf7fc87f0c2113111b9a5c7182f0ca1c6f0f23a1e110a50770a8fe473b ;;
-          1.16.7_linux_arm64) sum=2d6a3f1098de94f1672aaa4e6873ef91ade9eac38851d3a403e2009193208de4 ;;
-          1.16.7_darwin_amd64) sum=d17d1053bcbde650a8a919b7218ef2886eac76c474306e9ecd8bd64427408741 ;;
-          1.16.7_darwin_arm64) sum=81e98d9186e0cd1bc88caeb2403453fdd4bdeedd574ca4dbe8fb6a2880c9c51a ;;
-          *) echo "no checksum recorded for terraform {{.TERRAFORM_VERSION}} on {{.TF_OS}}_{{.TF_ARCH}}" >&2; rm -rf "$tmp"; exit 1 ;;
+        set -eu
+        os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+        case "$(uname -m)" in
+          x86_64|amd64) arch=amd64 ;;
+          aarch64|arm64) arch=arm64 ;;
+          *) arch="$(uname -m)" ;;
         esac
-        if command -v sha256sum >/dev/null 2>&1; then check="sha256sum -c -"; else check="shasum -a 256 -c -"; fi
-        echo "$sum  $tmp/terraform.zip" | $check || { rm -rf "$tmp"; exit 1; }
-        unzip -q -o "$tmp/terraform.zip" -d "{{.BUILD_ROOT}}/bin"
-        rm -rf "$tmp"
+        asset="terraform_{{.TERRAFORM_VERSION}}_${os}_${arch}.zip"
+        # The sha256 of each asset, from the release's SHA256SUMS file. Bumping
+        # TERRAFORM_VERSION without new lines here fails the install.
+        case "$asset" in
+          terraform_1.16.7_darwin_amd64.zip) want=d17d1053bcbde650a8a919b7218ef2886eac76c474306e9ecd8bd64427408741 ;;
+          terraform_1.16.7_darwin_arm64.zip) want=81e98d9186e0cd1bc88caeb2403453fdd4bdeedd574ca4dbe8fb6a2880c9c51a ;;
+          terraform_1.16.7_linux_amd64.zip) want=5454efcf7fc87f0c2113111b9a5c7182f0ca1c6f0f23a1e110a50770a8fe473b ;;
+          terraform_1.16.7_linux_arm64.zip) want=2d6a3f1098de94f1672aaa4e6873ef91ade9eac38851d3a403e2009193208de4 ;;
+          *) echo "no pinned sha256 for $asset; add it from terraform_{{.TERRAFORM_VERSION}}_SHA256SUMS" >&2; exit 1 ;;
+        esac
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        ./scripts/fetch-verified.sh "https://releases.hashicorp.com/terraform/{{.TERRAFORM_VERSION}}/$asset" "$want" "$tmp/$asset"
+        # Only the binary: .build/bin is on the PATH of every task.
+        unzip -q -o "$tmp/$asset" terraform -d '{{.BUILD_ROOT}}/bin'
+        printf '%s  %s\n' "$want" "$asset" > '{{.BUILD_ROOT}}/bin/.terraform.verified-sha256'
       - echo "Terraform installed successfully"
     status:
+      - grep -qs ' terraform_{{.TERRAFORM_VERSION}}_' '{{.BUILD_ROOT}}/bin/.terraform.verified-sha256'
       - test -x '{{.BUILD_ROOT}}/bin/terraform'
       - '[[ $({{.BUILD_ROOT}}/bin/terraform version | head -n1) == "Terraform v{{.TERRAFORM_VERSION}}" ]]'
 
@@ -156,10 +203,29 @@ tasks:
     desc: install goreleaser
     run: once
     cmds:
-      - mkdir -p {{ .GORELEASER_INSTALL_DIR }}
-      - curl -sSLf --retry 3 --retry-connrefused --retry-delay 2 "https://github.com/goreleaser/goreleaser/releases/latest/download/goreleaser_$(uname -s)_$(uname -m).tar.gz" | tar -xz -C '{{.GORELEASER_INSTALL_DIR}}'
+      - |
+        set -eu
+        case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=x86_64 ;; esac
+        asset="goreleaser_$(uname -s)_${arch}.tar.gz"
+        # The sha256 of each asset, from the release's checksums.txt. Bumping
+        # GORELEASER_VERSION without new lines here fails the install.
+        case "$asset" in
+          goreleaser_Darwin_arm64.tar.gz)  want=9e7f980b6d09e98d257570f2404232c4dfbec734d3812eabff6bf0d99277a3cf ;;
+          goreleaser_Darwin_x86_64.tar.gz) want=d2d2e8431681a97f9ea4fa6d260c090f24e3ffb7b332ab06460b49ee69cf9dd0 ;;
+          goreleaser_Linux_arm64.tar.gz)   want=c2abfb9d843cf9883274678ad169633c3c27889c531d72c814241b1032026eb3 ;;
+          goreleaser_Linux_x86_64.tar.gz)  want=ec0820f23721d75a7ab89286ef21d5bcc4693c499c8a4e2872de34bc7289fa7f ;;
+          *) echo "no pinned sha256 for $asset; add it from the {{.GORELEASER_VERSION}} checksums.txt" >&2; exit 1 ;;
+        esac
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        ./scripts/fetch-verified.sh "https://github.com/goreleaser/goreleaser/releases/download/{{.GORELEASER_VERSION}}/$asset" "$want" "$tmp/$asset"
+        mkdir -p '{{.GORELEASER_INSTALL_DIR}}'
+        tar -xzf "$tmp/$asset" -C '{{.GORELEASER_INSTALL_DIR}}'
+        printf '%s  %s\n' "$want" "$asset" > '{{.GORELEASER_INSTALL_DIR}}/.verified-sha256'
     status:
-      - test -f {{ .GORELEASER_INSTALL_DIR }}/goreleaser
+      - test -f '{{ .GORELEASER_INSTALL_DIR }}/.verified-sha256'
+      - test -x '{{ .GORELEASER_INSTALL_DIR }}/goreleaser'
+      - '[[ $({{ .GORELEASER_INSTALL_DIR }}/goreleaser --version) == *"{{trimPrefix "v" .GORELEASER_VERSION}}"* ]]'
 
   install:all:
     desc: "Install all development tools"
