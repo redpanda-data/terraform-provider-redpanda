@@ -310,7 +310,7 @@ steps:
     if: build.tag == null && (build.pull_request.labels includes 'ci-ready-byoc' || build.pull_request.labels includes 'ci-ready-all')
     command: |
       apt-get update && apt-get install -y --no-install-recommends curl unzip jq python3 pip
-      pip install --break-system-packages awscli
+      pip install --break-system-packages --require-hashes -r .buildkite/awscli-requirements.txt
       ./taskw test:byovpc:aws
     plugins:
       - seek-oss/aws-sm#v2.3.2:
@@ -384,7 +384,7 @@ steps:
     if: build.tag == null && (build.pull_request.labels includes 'ci-ready-byoc' || build.pull_request.labels includes 'ci-ready-azure' || build.pull_request.labels includes 'ci-ready-all')
     command: |
       apt-get update && apt-get install -y --no-install-recommends curl unzip jq ca-certificates
-      curl -sL https://aka.ms/InstallAzureCLIDeb | bash
+      ./scripts/ci-install-azure-cli.sh
       ./taskw test:byovpc:azure
     plugins:
       - seek-oss/aws-sm#v2.3.2:
@@ -484,7 +484,7 @@ steps:
     if: build.tag == null && (build.pull_request.labels includes 'ci-ready-byoc' || build.pull_request.labels includes 'ci-ready-azure' || build.pull_request.labels includes 'ci-ready-all')
     command: |
       apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
-      curl -sL https://aka.ms/InstallAzureCLIDeb | bash
+      ./scripts/ci-install-azure-cli.sh
       ./taskw cleanup:azure:ci || echo "Azure cleanup completed with errors (non-blocking)"
     plugins:
       - seek-oss/aws-sm#v2.3.2:
