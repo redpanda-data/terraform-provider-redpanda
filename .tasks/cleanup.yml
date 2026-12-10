@@ -62,7 +62,12 @@ tasks:
       - sh: '[ "{{.REDPANDA_CLOUD_ENVIRONMENT}}" != prod ] || [ "{{env "REDPANDA_CLOUD_ENVIRONMENT"}}" = prod ]'
         msg: "cleanup refuses prod unless the caller exports it: export REDPANDA_CLOUD_ENVIRONMENT=prod to sweep prod"
     cmds:
+      # --force skips preconditions, so the command repeats the check.
       - |
+        if [ "{{.REDPANDA_CLOUD_ENVIRONMENT}}" = prod ] && [ "{{env "REDPANDA_CLOUD_ENVIRONMENT"}}" != prod ]; then
+          echo "cleanup refuses prod unless the caller exports it: export REDPANDA_CLOUD_ENVIRONMENT=prod to sweep prod" >&2
+          exit 1
+        fi
         REDPANDA_CLOUD_ENVIRONMENT="{{.REDPANDA_CLOUD_ENVIRONMENT}}" \
         {{.PATH_PREFIX}} go run ./scripts/cleanup_test_resources.go{{if .SWEEP_FLAG}} {{.SWEEP_FLAG}}{{end}}
 
