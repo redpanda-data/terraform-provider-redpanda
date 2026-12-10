@@ -14,7 +14,21 @@ want "wrapped prior" "prior resolved: scripts/b.sh:3 | old one" <<<"$wrapped"
 want "wrapped failed" "FAILED finders (review incomplete): find:conventions" <<<"$wrapped"
 want "wrapped counts" 'counts: {"finders": 2, "raw": 1}' <<<"$wrapped"
 want "wrapped spend" "workflow: agents 2, tokens 4321" <<<"$wrapped"
-bare=$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["result"]))' testdata/workflow-output.json > "${TMPDIR:-/tmp}/project-bare.json" && python3 project.py "${TMPDIR:-/tmp}/project-bare.json")
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["result"]))' testdata/workflow-output.json > "$tmp/bare.json"
+bare=$(python3 project.py "$tmp/bare.json")
 want "bare candidate" "scripts/a.sh:12 | secrets | security | token on argv" <<<"$bare"
 want "bare counts" 'counts: {"finders": 2, "raw": 1}' <<<"$bare"
+
+# A file the projection cannot read as a review result is an error, never an
+# empty review.
+refuses() { # refuses <label> <file content>
+  printf '%s' "$2" > "$tmp/bad.json"
+  if out=$(python3 project.py "$tmp/bad.json" 2>&1); then echo "FAIL $1: exit 0 with: $out"; rc=1; else echo "ok   $1"; fi
+}
+refuses "no json" 'workflow failed before returning'
+refuses "result is not an object" '{"summary":"x","result":"stopped"}'
+refuses "no candidates key" '{"summary":"x","result":{"counts":{}}}'
+refuses "truncated json" '{"result":{"candidates":['
 exit $rc
