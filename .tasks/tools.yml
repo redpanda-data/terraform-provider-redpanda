@@ -47,10 +47,11 @@ tasks:
         tar -xzf "$tmp/$asset" -C '{{.GO_BUILD_ROOT}}' --strip 1
         printf '%s  %s\n' "$want" "$asset" > '{{.GO_BUILD_ROOT}}/.verified-sha256'
     status:
+      # The marker comes first in every verified tool's list: a toolchain
+      # installed any other way is replaced by a verified download, unrun.
+      - grep -qs ' go{{.GO_VERSION}}\.' '{{.GO_BUILD_ROOT}}/.verified-sha256'
       - test -f '{{.GO_BUILD_ROOT}}/bin/go'
       - '[[ $(GOTOOLCHAIN=local {{.GO_BUILD_ROOT}}/bin/go version) == *"go version go{{ .GO_VERSION }}"* ]]'
-      # A toolchain installed any other way is replaced by a verified download.
-      - grep -qs ' go{{.GO_VERSION}}\.' '{{.GO_BUILD_ROOT}}/.verified-sha256'
 
   install:gofumpt:
     deps:
@@ -96,11 +97,11 @@ tasks:
         printf '%s  %s\n' "$want" "$asset" > '{{.BUILD_ROOT}}/bin/.golangci-lint.verified-sha256'
       - echo "golangci-lint installed successfully"
     status:
-      - test -x '{{ .BUILD_ROOT }}/bin/golangci-lint'
-      - '[[ $({{ .BUILD_ROOT }}/bin/golangci-lint --version) == *"version {{ .GOLANGCI_LINT_VERSION }} built"* ]]'
       # The marker exists only for an archive that matched its pin, so a
       # binary installed any other way is replaced.
       - grep -qs ' golangci-lint-{{.GOLANGCI_LINT_VERSION}}-' '{{ .BUILD_ROOT }}/bin/.golangci-lint.verified-sha256'
+      - test -x '{{ .BUILD_ROOT }}/bin/golangci-lint'
+      - '[[ $({{ .BUILD_ROOT }}/bin/golangci-lint --version) == *"version {{ .GOLANGCI_LINT_VERSION }} built"* ]]'
 
   install:buf:
     deps:
@@ -194,9 +195,9 @@ tasks:
         printf '%s  %s\n' "$want" "$asset" > '{{.BUILD_ROOT}}/bin/.terraform.verified-sha256'
       - echo "Terraform installed successfully"
     status:
+      - grep -qs ' terraform_{{.TERRAFORM_VERSION}}_' '{{.BUILD_ROOT}}/bin/.terraform.verified-sha256'
       - test -x '{{.BUILD_ROOT}}/bin/terraform'
       - '[[ $({{.BUILD_ROOT}}/bin/terraform version | head -n1) == "Terraform v{{.TERRAFORM_VERSION}}" ]]'
-      - grep -qs ' terraform_{{.TERRAFORM_VERSION}}_' '{{.BUILD_ROOT}}/bin/.terraform.verified-sha256'
 
   install:goreleaser:
     desc: install goreleaser
@@ -222,9 +223,9 @@ tasks:
         tar -xzf "$tmp/$asset" -C '{{.GORELEASER_INSTALL_DIR}}'
         printf '%s  %s\n' "$want" "$asset" > '{{.GORELEASER_INSTALL_DIR}}/.verified-sha256'
     status:
+      - test -f '{{ .GORELEASER_INSTALL_DIR }}/.verified-sha256'
       - test -x '{{ .GORELEASER_INSTALL_DIR }}/goreleaser'
       - '[[ $({{ .GORELEASER_INSTALL_DIR }}/goreleaser --version) == *"{{trimPrefix "v" .GORELEASER_VERSION}}"* ]]'
-      - test -f '{{ .GORELEASER_INSTALL_DIR }}/.verified-sha256'
 
   install:all:
     desc: "Install all development tools"
