@@ -208,13 +208,26 @@ func NetworkAccessModeToString(e controlplanev1.NetworkAccessMode) string {
 	return e.String()
 }
 
-// StringToNetworkAccessMode is the reverse direction.
-func StringToNetworkAccessMode(s string) controlplanev1.NetworkAccessMode {
-	if v, ok := controlplanev1.NetworkAccessMode_value[s]; ok {
-		return controlplanev1.NetworkAccessMode(v)
+// CanonicalNetworkAccessMode returns the NETWORK_ACCESS_MODE_<x> name of the
+// mode s spells, in any capitalization and with or without the prefix. The
+// literal UNSPECIFIED is not a mode: the control plane reads it as "not set".
+func CanonicalNetworkAccessMode(s string) (string, bool) {
+	const prefix = "NETWORK_ACCESS_MODE_"
+	name := strings.ToUpper(s)
+	if !strings.HasPrefix(name, prefix) {
+		name = prefix + name
 	}
-	if v, ok := controlplanev1.NetworkAccessMode_value["NETWORK_ACCESS_MODE_"+s]; ok {
-		return controlplanev1.NetworkAccessMode(v)
+	if v, ok := controlplanev1.NetworkAccessMode_value[name]; !ok || v == int32(controlplanev1.NetworkAccessMode_NETWORK_ACCESS_MODE_UNSPECIFIED) {
+		return "", false
+	}
+	return name, true
+}
+
+// StringToNetworkAccessMode is the reverse direction, for every spelling
+// CanonicalNetworkAccessMode accepts.
+func StringToNetworkAccessMode(s string) controlplanev1.NetworkAccessMode {
+	if name, ok := CanonicalNetworkAccessMode(s); ok {
+		return controlplanev1.NetworkAccessMode(controlplanev1.NetworkAccessMode_value[name])
 	}
 	return controlplanev1.NetworkAccessMode_NETWORK_ACCESS_MODE_UNSPECIFIED
 }

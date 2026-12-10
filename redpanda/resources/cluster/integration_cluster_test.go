@@ -831,6 +831,7 @@ func TestIntegration_Cluster_CreateAndRefresh_AWS_Dedicated(t *testing.T) {
 				statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("name"), knownvalue.StringExact(name)),
 				statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("cloud_provider"), knownvalue.StringExact("aws")),
 				statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("connection_type"), knownvalue.StringExact("public")),
+				statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("api_gateway_access"), knownvalue.StringExact("NETWORK_ACCESS_MODE_PUBLIC")),
 				statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("region"), knownvalue.StringExact("us-east-1")),
 				statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("throughput_tier"), knownvalue.StringExact("tier-1-aws-v3-arm")),
 				statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("cluster_type"), knownvalue.StringExact("dedicated")),
@@ -1380,32 +1381,121 @@ func TestIntegration_Cluster_UpdateLeaf_RedpandaNodeCount(t *testing.T) {
 	})
 }
 
-// TestIntegration_Cluster_UpdateLeaf_APIGatewayAccess toggles the api_gateway_access
-// enum from "public" to "private".
+// TestIntegration_Cluster_UpdateLeaf_APIGatewayAccess pins api_gateway_access
+// on a private cluster: a value that names no mode fails at plan, an omitted
+// value reads back the private default, and the mode switches in place. An
+// organization that is not enabled to set the mode gets the control plane's
+// refusal as a plain create error for a mode other than the default, can
+// still create a cluster that leaves the mode out, and can then name the mode
+// the cluster already has, in any spelling, because that plans no request.
 func TestIntegration_Cluster_UpdateLeaf_APIGatewayAccess(t *testing.T) {
-	_, factories := clusterSetup(t)
+	srv, factories := clusterSetup(t)
 
 	const name = "tfrp-mock-cl-b5"
+	cfg := func(extra ...string) string {
+		return awsDedicatedConfigWith(name, "tier-1-aws-v3-arm", "private", "us-east-1", []string{"use1-az1"}, extra...)
+	}
+	notAccepted := regexp.MustCompile(`(?s)Invalid API Gateway Access.*api_gateway_access.*private or public`)
+	notEnabled := regexp.MustCompile(`(?s)failed to create cluster.*Setting API gateway access is not enabled for this\s+organization`)
 
 	idPreserved := statecheck.CompareValue(compare.ValuesSame())
+
+	create := integration.CreateStep(clusterAddr,
+		cfg(),
+		[]statecheck.StateCheck{
+			statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("api_gateway_access"), knownvalue.StringExact("NETWORK_ACCESS_MODE_PRIVATE")),
+			statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("id"), knownvalue.NotNull()),
+			idPreserved.AddStateValue(clusterAddr, tfjsonpath.New("id")),
+		})
+
+	toPublic := integration.UpdateLeafStep(clusterAddr,
+		cfg(`api_gateway_access = "NETWORK_ACCESS_MODE_PUBLIC"`),
+		[]statecheck.StateCheck{
+			statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("api_gateway_access"), knownvalue.StringExact("NETWORK_ACCESS_MODE_PUBLIC")),
+			statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("id"), knownvalue.NotNull()),
+			idPreserved.AddStateValue(clusterAddr, tfjsonpath.New("id")),
+		})
+	toPublic.PreConfig = func() { srv.Cluster.SetAPIGatewayAccessEnabled = true }
 
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: factories,
 		Steps: []resource.TestStep{
-			integration.CreateStep(clusterAddr,
-				awsDedicatedConfig(name, `api_gateway_access = "NETWORK_ACCESS_MODE_PUBLIC"`),
-				[]statecheck.StateCheck{
-					statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("api_gateway_access"), knownvalue.StringExact("NETWORK_ACCESS_MODE_PUBLIC")),
-					statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("id"), knownvalue.NotNull()),
-					idPreserved.AddStateValue(clusterAddr, tfjsonpath.New("id")),
-				}),
+			{Config: cfg(`api_gateway_access = "internal"`), ExpectError: notAccepted},
+			{Config: cfg(`api_gateway_access = ""`), ExpectError: notAccepted},
+			{Config: cfg(`api_gateway_access = "NETWORK_ACCESS_MODE_UNSPECIFIED"`), ExpectError: notAccepted},
+			{Config: cfg(`api_gateway_access = "public"`), ExpectError: notEnabled},
+			{Config: cfg(`api_gateway_access = "NETWORK_ACCESS_MODE_PUBLIC"`), ExpectError: notEnabled},
+			create,
+			integration.NoopReapplyStep(clusterAddr, cfg(`api_gateway_access = "private"`), []statecheck.StateCheck{
+				statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("api_gateway_access"), knownvalue.StringExact("NETWORK_ACCESS_MODE_PRIVATE")),
+				idPreserved.AddStateValue(clusterAddr, tfjsonpath.New("id")),
+			}),
+			toPublic,
 			integration.UpdateLeafStep(clusterAddr,
-				awsDedicatedConfig(name, `api_gateway_access = "NETWORK_ACCESS_MODE_PRIVATE"`),
+				cfg(`api_gateway_access = "NETWORK_ACCESS_MODE_PRIVATE"`),
 				[]statecheck.StateCheck{
 					statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("api_gateway_access"), knownvalue.StringExact("NETWORK_ACCESS_MODE_PRIVATE")),
 					statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("id"), knownvalue.NotNull()),
 					idPreserved.AddStateValue(clusterAddr, tfjsonpath.New("id")),
 				}),
+		},
+	})
+}
+
+// TestIntegration_Cluster_APIGatewayAccess_Spellings pins that a mode is
+// accepted in any capitalization, with or without the enum prefix, and that
+// state keeps the spelling the configuration uses: a create and an update
+// each apply with an empty follow-up plan, and a change of spelling alone
+// plans nothing.
+func TestIntegration_Cluster_APIGatewayAccess_Spellings(t *testing.T) {
+	srv, factories := clusterSetup(t)
+	srv.Cluster.SetAPIGatewayAccessEnabled = true
+
+	const name = "tfrp-mock-cl-b6"
+	cfg := func(mode string) string {
+		return awsDedicatedConfigWith(name, "tier-1-aws-v3-arm", "private", "us-east-1", []string{"use1-az1"}, `api_gateway_access = "`+mode+`"`)
+	}
+	idPreserved := statecheck.CompareValue(compare.ValuesSame())
+	stateIs := func(spelling string) []statecheck.StateCheck {
+		return []statecheck.StateCheck{
+			statecheck.ExpectKnownValue(clusterAddr, tfjsonpath.New("api_gateway_access"), knownvalue.StringExact(spelling)),
+			idPreserved.AddStateValue(clusterAddr, tfjsonpath.New("id")),
+		}
+	}
+	gatewayIs := func(want controlplanev1.NetworkAccessMode) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			resp, err := srv.Cluster.ListClusters(context.Background(), &controlplanev1.ListClustersRequest{})
+			if err != nil {
+				return err
+			}
+			for _, cl := range resp.GetClusters() {
+				if cl.GetName() != name {
+					continue
+				}
+				if cl.GetApiGatewayAccess() != want {
+					return fmt.Errorf("control plane holds %s, want %s", cl.GetApiGatewayAccess(), want)
+				}
+				return nil
+			}
+			return fmt.Errorf("control plane holds no cluster named %s", name)
+		}
+	}
+	withCheck := func(step resource.TestStep, check resource.TestCheckFunc) resource.TestStep {
+		step.Check = check
+		return step
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: factories,
+		Steps: []resource.TestStep{
+			withCheck(integration.CreateStep(clusterAddr, cfg("public"), stateIs("public")),
+				gatewayIs(controlplanev1.NetworkAccessMode_NETWORK_ACCESS_MODE_PUBLIC)),
+			integration.NoopReapplyStep(clusterAddr, cfg("NETWORK_ACCESS_MODE_PUBLIC"), stateIs("public")),
+			integration.NoopReapplyStep(clusterAddr, cfg("PUBLIC"), stateIs("public")),
+			withCheck(integration.UpdateLeafStep(clusterAddr, cfg("Private"), stateIs("Private")),
+				gatewayIs(controlplanev1.NetworkAccessMode_NETWORK_ACCESS_MODE_PRIVATE)),
+			withCheck(integration.UpdateLeafStep(clusterAddr, cfg("network_access_mode_public"), stateIs("network_access_mode_public")),
+				gatewayIs(controlplanev1.NetworkAccessMode_NETWORK_ACCESS_MODE_PUBLIC)),
 		},
 	})
 }

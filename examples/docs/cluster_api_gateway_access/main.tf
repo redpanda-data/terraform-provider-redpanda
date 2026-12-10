@@ -1,0 +1,30 @@
+provider "redpanda" {}
+
+resource "redpanda_resource_group" "example" {
+  name = "example-resource-group"
+}
+
+resource "redpanda_network" "example" {
+  name              = "example-network"
+  resource_group_id = redpanda_resource_group.example.id
+  cloud_provider    = "aws"
+  region            = "us-west-2"
+  cluster_type      = "dedicated"
+  cidr_block        = "10.0.0.0/20"
+}
+
+# A private cluster gets a private gateway by default. A public gateway on it
+# needs an organization that Redpanda Support has enabled to set API gateway
+# access.
+resource "redpanda_cluster" "example" {
+  name               = "example-cluster"
+  resource_group_id  = redpanda_resource_group.example.id
+  network_id         = redpanda_network.example.id
+  cloud_provider     = "aws"
+  region             = "us-west-2"
+  cluster_type       = "dedicated"
+  connection_type    = "private"
+  api_gateway_access = "public"
+  throughput_tier    = "tier-1-aws-v2-arm"
+  zones              = ["us-west-2a", "us-west-2b", "us-west-2c"]
+}

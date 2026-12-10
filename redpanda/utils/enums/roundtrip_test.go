@@ -17,6 +17,7 @@ package enums_test
 import (
 	"testing"
 
+	controlplanev1 "buf.build/gen/go/redpandadata/cloud/protocolbuffers/go/redpanda/api/controlplane/v1"
 	corev2 "buf.build/gen/go/redpandadata/core/protocolbuffers/go/redpanda/core/admin/v2"
 	"github.com/redpanda-data/terraform-provider-redpanda/redpanda/utils/enums"
 	"github.com/stretchr/testify/assert"
@@ -54,4 +55,37 @@ func TestShadowLinkFilterEnumSpellings(t *testing.T) {
 		assert.Equal(t, corev2.FilterType_FILTER_TYPE_UNSPECIFIED, enums.StringToFilterType("FILTER_TYPE_INCLUDE"))
 		assert.Equal(t, corev2.PatternType_PATTERN_TYPE_UNSPECIFIED, enums.StringToPatternType("PATTERN_TYPE_LITERAL"))
 	})
+}
+
+// TestAPIGatewayAccessSpellings pins what redpanda_cluster.api_gateway_access
+// accepts: either mode in any capitalization, with or without the enum
+// prefix. Everything else, the literal UNSPECIFIED included, names no mode,
+// and the mapper sends it as "not set".
+func TestAPIGatewayAccessSpellings(t *testing.T) {
+	private := controlplanev1.NetworkAccessMode_NETWORK_ACCESS_MODE_PRIVATE
+	public := controlplanev1.NetworkAccessMode_NETWORK_ACCESS_MODE_PUBLIC
+	accepted := map[string]controlplanev1.NetworkAccessMode{
+		"NETWORK_ACCESS_MODE_PRIVATE": private,
+		"network_access_mode_private": private,
+		"PRIVATE":                     private,
+		"private":                     private,
+		"Private":                     private,
+		"NETWORK_ACCESS_MODE_PUBLIC":  public,
+		"public":                      public,
+		"Public":                      public,
+	}
+	for s, want := range accepted {
+		canonical, ok := enums.CanonicalNetworkAccessMode(s)
+		assert.True(t, ok, "spelling %q is not accepted", s)
+		assert.Equal(t, want.String(), canonical, "spelling %q", s)
+		assert.Equal(t, want, enums.StringToNetworkAccessMode(s), "spelling %q", s)
+	}
+	for _, s := range []string{"", "internal", "UNSPECIFIED", "NETWORK_ACCESS_MODE_UNSPECIFIED", "unspecified", " private", "NETWORK_ACCESS_MODE_", "PRIVATE_"} {
+		_, ok := enums.CanonicalNetworkAccessMode(s)
+		assert.False(t, ok, "spelling %q is accepted", s)
+		assert.Equal(t, controlplanev1.NetworkAccessMode_NETWORK_ACCESS_MODE_UNSPECIFIED, enums.StringToNetworkAccessMode(s), "spelling %q", s)
+	}
+	for _, mode := range []controlplanev1.NetworkAccessMode{private, public} {
+		assert.Equal(t, mode, enums.StringToNetworkAccessMode(enums.NetworkAccessModeToString(mode)), "%s does not round-trip", mode)
+	}
 }

@@ -21,6 +21,7 @@ import (
 	controlplanev1 "buf.build/gen/go/redpandadata/cloud/protocolbuffers/go/redpanda/api/controlplane/v1"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/redpanda-data/terraform-provider-redpanda/redpanda/utils/enums"
 )
 
 type clusterAPIURLProto interface {
@@ -226,4 +227,19 @@ func MergeConfiguredTags(current map[string]string, prior, planned types.Map) ma
 		return nil
 	}
 	return out
+}
+
+// KeepConfiguredSpellings puts back the spelling prev holds for an attribute
+// the control plane reports in one canonical form, when both name the same
+// value. Terraform fails an apply whose result differs from the plan by so
+// much as capitalization, and a read that rewrote the spelling would show as
+// drift on the next plan.
+func (m *ResourceModel) KeepConfiguredSpellings(prev *ResourceModel) {
+	if prev == nil || prev.APIGatewayAccess.IsNull() || prev.APIGatewayAccess.IsUnknown() {
+		return
+	}
+	was, ok := enums.CanonicalNetworkAccessMode(prev.APIGatewayAccess.ValueString())
+	if ok && was == m.APIGatewayAccess.ValueString() {
+		m.APIGatewayAccess = prev.APIGatewayAccess
+	}
 }
