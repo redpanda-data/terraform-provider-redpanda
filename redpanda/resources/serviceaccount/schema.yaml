@@ -20,9 +20,6 @@ api:
     # unchanged `name` would trip string.min_len. Send the whole plan payload.
     diff_mask: full
 
-id:
-  computed_only: true
-
 name:
   required: true
 
@@ -37,12 +34,8 @@ description:
 # Update path, where the server omits the field); else → null (fresh Import
 # with no prior state). sensitive masks it in state.
 auth0_client_credentials:
-  computed_only: true
   fields:
-    client_id:
-      computed_only: true
     client_secret:
-      computed_only: true
       sensitive: true
 
 # role_bindings is Create-only on the proto side (ServiceAccountCreate carries

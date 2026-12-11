@@ -15,9 +15,6 @@ api:
     return_payload: true
     diff_mask: full
 
-id:
-  computed_only: true
-
 display_name:
   required: true
   validator: "StringLengthAtLeast{n: 1}"
@@ -80,15 +77,6 @@ state:
   # Reconciled in place via Start/Stop RPCs, not the PipelineUpdate payload.
   updatable_out_of_band: true
 
-status:
-  computed_only: true
-  fields:
-    error:
-      computed_only: true
-
-url:
-  computed_only: true
-
 cluster_api_url:
   extra: true
   type: string
@@ -100,7 +88,6 @@ allow_deletion:
   optional: true
   computed: true
   default: false
-
 
 # --- New proto fields (auto-added by schemagen -todo) ---
 created_by:

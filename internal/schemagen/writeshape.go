@@ -115,6 +115,17 @@ func (i *WriteShapeIndex) OutputOnly(path string) bool {
 	return !i.update[path] || i.outputOnlyUpdate[path]
 }
 
+// ServerOwned reports whether the API accepts no value for path: no write
+// payload carries it, or every payload that does marks it OUTPUT_ONLY. It is
+// false while no create payload has resolved, since absence then means
+// unknown.
+func (i *WriteShapeIndex) ServerOwned(path string) bool {
+	if i == nil || !i.hasCreate {
+		return false
+	}
+	return !i.Settable(path) || i.OutputOnly(path)
+}
+
 // SettableAuthoritative reports whether diffing can decide Settable for path.
 // It cannot when the create payload shares the read type: Settable is then
 // trivially true for every field.
@@ -368,10 +379,49 @@ func statePinModifier(names []string) string {
 	return ""
 }
 
-// warnWriteShapeDisagreements reports attributes whose lifecycle contradicts
-// the write shape. A user-settable attribute the API cannot accept fails
-// generation: either no payload carries it, or every payload that does marks
-// it OUTPUT_ONLY. A read-only attribute the payload accepts only warns.
+// deriveServerOwnedLifecycle makes every server-owned attribute that states
+// no lifecycle computed-only, and fails generation on a computed_only that
+// only restates that. A computed_only on an attribute the API accepts is not
+// touched: it is the schema declining to expose a writable field.
+//
+// The identity field counts as server-owned when only the update payload
+// carries it: it rides there to address the row, not to be changed.
+//
+// Runs before yaml, while every attribute still carries its proto name and
+// sits at its proto path, so a rename or an extra attribute cannot hide a
+// yaml entry and the yaml pass judges children against the final lifecycle
+// of their container.
+func deriveServerOwnedLifecycle(attrs []SchemaAttr, fields map[string]FieldConfig, idx *WriteShapeIndex, mc *mergeCtx, parentPath, identity string) {
+	for i := range attrs {
+		a := &attrs[i]
+		fc := fieldConfigFor(fields, a.Name)
+		if !protoBacked(a, fc) {
+			continue
+		}
+		path := joinPath(parentPath, protoKey(a, fc))
+		addressOnly := parentPath == "" && path == identity && idx.HasCreate() && !idx.create[path]
+		if idx.ServerOwned(path) || addressOnly {
+			if fc != nil && fc.ComputedOnly {
+				mc.errorf("yaml %s: computed_only is redundant — %q is server-owned on the write shape and is generated computed-only without it; remove the key", path, path)
+			}
+			if !statesLifecycle(fc) {
+				a.Required, a.Optional, a.Computed = false, false, true
+			}
+		}
+		deriveServerOwnedLifecycle(a.NestedAttrs, childFields(fc), idx, mc, path, identity)
+	}
+}
+
+// statesLifecycle reports whether yaml decides the attribute's lifecycle. A
+// Required that mapProtoFields took from a buf.validate rule does not count:
+// the rule describes the read message.
+func statesLifecycle(fc *FieldConfig) bool {
+	return fc != nil && (fc.Required || fc.ComputedOnly || fc.Optional != nil || fc.Computed != nil)
+}
+
+// warnWriteShapeDisagreements fails generation on a user-settable attribute
+// the API cannot accept: either no payload carries it, or every payload that
+// does marks it OUTPUT_ONLY.
 //
 // Synthetic attributes have no proto path to check. The identity field rides
 // the update payload to address the row, not as a mutable field. An
@@ -393,20 +443,14 @@ func warnWriteShapeDisagreements(attrs []SchemaAttr, fields map[string]FieldConf
 		}
 		userSettable := a.Optional || a.Required
 		if userSettable && idx.OutputOnly(path) {
-			mc.errorf("write-shape %s.%s: user-settable but %q is OUTPUT_ONLY on every write payload that carries it — the server discards the value; declare it computed_only, or updatable_out_of_band when a side RPC writes it", mc.resourceLabel, path, path)
+			mc.errorf("write-shape %s.%s: user-settable but %q is OUTPUT_ONLY on every write payload that carries it — the server discards the value; drop the lifecycle statement, or state updatable_out_of_band when a side RPC writes it", mc.resourceLabel, path, path)
 		}
 		if !idx.SettableAuthoritative(path) {
 			warnWriteShapeDisagreements(a.NestedAttrs, childFields(fc), idx, mc, path, identity)
 			continue
 		}
-		settable := idx.Settable(path)
-		switch {
-		case a.Computed && !a.Optional && !a.Required && settable && !idx.OutputOnly(path):
-			mc.warnf("WARN write-shape %s.%s: read-only but %q is on a write payload — the annotation may be unnecessary\n",
-				mc.resourceLabel, path, path)
-		case userSettable && !settable:
-			mc.errorf("write-shape %s.%s: user-settable but %q is on no write payload — it cannot be sent; declare it computed_only, or updatable_out_of_band when a side RPC writes it", mc.resourceLabel, path, path)
-		default:
+		if userSettable && !idx.Settable(path) {
+			mc.errorf("write-shape %s.%s: user-settable but %q is on no write payload — it cannot be sent; drop the lifecycle statement, or state updatable_out_of_band when a side RPC writes it", mc.resourceLabel, path, path)
 		}
 		warnWriteShapeDisagreements(a.NestedAttrs, childFields(fc), idx, mc, path, identity)
 	}

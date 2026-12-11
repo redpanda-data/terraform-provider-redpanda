@@ -16,8 +16,12 @@ package schemagen
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"strings"
 	"testing"
+
+	bufvalidate "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 )
 
 // Diffing can only speak where the read and write shapes actually differ. A
@@ -151,9 +155,9 @@ func TestMerge_WriteShapeDiagnostics_Fire(t *testing.T) {
 	Merge(proto, declareLifecycle(proto, cfg), "resource", nil, func(f string, a ...any) { warns = append(warns, fmt.Sprintf(f, a...)) })
 	joined := strings.Join(warns, "\n")
 
-	// Marked read-only, but the payload accepts it.
-	if !strings.Contains(joined, "write-shape") || !strings.Contains(joined, "server_owned") {
-		t.Errorf("write-shape check did not fire; got:\n%s", joined)
+	// Read-only although the payload accepts it: the schema's choice, no diagnostic.
+	if strings.Contains(joined, "write-shape") {
+		t.Errorf("computed_only over a writable field must pass silently; got:\n%s", joined)
 	}
 	// Settable, absent from the update payload, no RequiresReplace.
 	if !strings.Contains(joined, "block.frozen") {
@@ -167,17 +171,19 @@ func TestMerge_WriteShapeDiagnostics_Fire(t *testing.T) {
 
 // declareLifecycle fills Optional+Computed for every proto field the config
 // does not already give a lifecycle, recursing into nested messages. The
-// generator supplies no default, so a fixture has to state one the same way a
-// real schema.yaml does. Otherwise it models a schema the generator rejects.
+// generator supplies no default for a field the API accepts, so a fixture has
+// to state one the same way a real schema.yaml does. A server-owned field is
+// left unstated, as the generator derives it and rejects a restatement. Set
+// the write-shape index on cfg first.
 func declareLifecycle(proto *ProtoMessage, cfg *Config) *Config {
 	if cfg.Fields == nil {
 		cfg.Fields = map[string]FieldConfig{}
 	}
-	cfg.Fields = fillLifecycle(proto, cfg.Fields)
+	cfg.Fields = fillLifecycle(proto, cfg.Fields, cfg.WriteShapeIndex(), "")
 	return cfg
 }
 
-func fillLifecycle(msg *ProtoMessage, fields map[string]FieldConfig) map[string]FieldConfig {
+func fillLifecycle(msg *ProtoMessage, fields map[string]FieldConfig, idx *WriteShapeIndex, prefix string) map[string]FieldConfig {
 	if msg == nil {
 		return fields
 	}
@@ -190,12 +196,16 @@ func fillLifecycle(msg *ProtoMessage, fields map[string]FieldConfig) map[string]
 		fc := fields[f.Name]
 		stated := fc.Required || fc.ComputedOnly || fc.Optional != nil || fc.Computed != nil ||
 			fc.Exclude || fc.Todo || fc.ProtoOnly
+		path := joinPath(prefix, f.Name)
+		if !stated && idx.ServerOwned(path) {
+			continue
+		}
 		if !stated {
 			fc.Optional = &yes
 			fc.Computed = &yes
 		}
 		if f.Nested != nil && !fc.Exclude && !fc.Todo {
-			fc.Fields = fillLifecycle(f.Nested, fc.Fields)
+			fc.Fields = fillLifecycle(f.Nested, fc.Fields, idx, path)
 		}
 		fields[f.Name] = fc
 	}
@@ -299,7 +309,6 @@ func mergeEngine(t *testing.T, fields map[string]FieldConfig) []error {
 
 func engineFields(url FieldConfig) map[string]FieldConfig {
 	return map[string]FieldConfig{
-		"status": {ComputedOnly: true, Fields: map[string]FieldConfig{"phase": {ComputedOnly: true}}},
 		"engine": {Fields: map[string]FieldConfig{"url": url}},
 	}
 }
@@ -315,9 +324,20 @@ func TestMerge_SettableOverOutputOnlyFails(t *testing.T) {
 	}
 }
 
-func TestMerge_ComputedOnlyOverOutputOnlyPasses(t *testing.T) {
-	if errs := mergeEngine(t, engineFields(FieldConfig{ComputedOnly: true})); len(errs) != 0 {
-		t.Fatalf("want no errors, got %v", errs)
+// A computed_only that restates the derived lifecycle fails generation, so
+// the yaml keeps only the statements that decide something.
+func TestMerge_RedundantComputedOnlyFails(t *testing.T) {
+	cases := map[string]map[string]FieldConfig{
+		"engine.url": engineFields(FieldConfig{ComputedOnly: true}),
+		"status":     {"status": {ComputedOnly: true}},
+	}
+	for path, fields := range cases {
+		t.Run(path, func(t *testing.T) {
+			errs := mergeEngine(t, fields)
+			if len(errs) != 1 || !strings.Contains(errs[0].Error(), path) || !strings.Contains(errs[0].Error(), "redundant") {
+				t.Fatalf("want one redundancy error naming %s, got %v", path, errs)
+			}
+		})
 	}
 }
 
@@ -373,7 +393,9 @@ func TestMerge_OutOfBandContainerExemptsItsLeaves(t *testing.T) {
 	idx.addPayload(read, create, false)
 	yes := true
 	cfg := &Config{Fields: map[string]FieldConfig{
-		"side": {Optional: &yes, Computed: &yes, UpdatableOutOfBand: true},
+		"side": {Optional: &yes, Computed: &yes, UpdatableOutOfBand: true, Fields: map[string]FieldConfig{
+			"mode": {Optional: &yes, Computed: &yes},
+		}},
 	}}
 	cfg.SetWriteShapeIndex(idx)
 
@@ -430,9 +452,7 @@ func TestMerge_OneofArmOfOutputOnlyLeavesKeepsComputed(t *testing.T) {
 	}}
 	idx := newWriteShapeIndex()
 	idx.addPayload(read, create, false)
-	cfg := &Config{Fields: map[string]FieldConfig{
-		"reported": {Fields: map[string]FieldConfig{"arn": {ComputedOnly: true}}},
-	}}
+	cfg := &Config{}
 	cfg.SetWriteShapeIndex(idx)
 
 	attrs, _, _, errs := Merge(read, declareLifecycle(read, cfg), "resource", nil, func(string, ...any) {})
@@ -444,9 +464,8 @@ func TestMerge_OneofArmOfOutputOnlyLeavesKeepsComputed(t *testing.T) {
 	}
 }
 
-// A read-only attribute over a marked payload field agrees with the payload,
-// so the "payload accepts it" warning stays quiet.
-func TestMerge_ComputedOnlyOverMarkedPayloadFieldDoesNotWarn(t *testing.T) {
+// A marked payload field needs no statement and raises no write-shape warning.
+func TestMerge_MarkedPayloadFieldIsDerivedQuietly(t *testing.T) {
 	read := &ProtoMessage{Name: "Thing", GoName: "Thing", Fields: []ProtoField{
 		{Name: "state", Kind: KindString, Cardinality: "singular"},
 	}}
@@ -455,15 +474,310 @@ func TestMerge_ComputedOnlyOverMarkedPayloadFieldDoesNotWarn(t *testing.T) {
 	}}
 	idx := newWriteShapeIndex()
 	idx.addPayload(read, create, false)
-	cfg := &Config{Fields: map[string]FieldConfig{"state": {ComputedOnly: true}}}
+	cfg := &Config{}
 	cfg.SetWriteShapeIndex(idx)
 
 	var warns []string
-	_, _, _, errs := Merge(read, cfg, "resource", nil, func(f string, a ...any) { warns = append(warns, fmt.Sprintf(f, a...)) })
+	attrs, _, _, errs := Merge(read, cfg, "resource", nil, func(f string, a ...any) { warns = append(warns, fmt.Sprintf(f, a...)) })
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
+	assertComputedOnly(t, attrs, "state")
 	if joined := strings.Join(warns, "\n"); strings.Contains(joined, "write-shape") {
 		t.Errorf("want no write-shape warning, got:\n%s", joined)
+	}
+}
+
+func findAttrPath(t *testing.T, attrs []SchemaAttr, path string) *SchemaAttr {
+	t.Helper()
+	cur := attrs
+	var found *SchemaAttr
+	for _, name := range strings.Split(path, ".") {
+		found = nil
+		for i := range cur {
+			if cur[i].Name == name {
+				found = &cur[i]
+				break
+			}
+		}
+		if found == nil {
+			t.Fatalf("attr %q not found", path)
+		}
+		cur = found.NestedAttrs
+	}
+	return found
+}
+
+func assertComputedOnly(t *testing.T, attrs []SchemaAttr, path string) {
+	t.Helper()
+	if a := findAttrPath(t, attrs, path); !a.Computed || a.Optional || a.Required {
+		t.Errorf("%s: want computed-only, got required=%v optional=%v computed=%v", path, a.Required, a.Optional, a.Computed)
+	}
+}
+
+// engineSettableFields states a lifecycle for the settable attributes only,
+// leaving every server-owned one for the generator to derive.
+func engineSettableFields() map[string]FieldConfig {
+	yes := true
+	oc := FieldConfig{Optional: &yes, Computed: &yes}
+	proxy := oc
+	proxy.Fields = map[string]FieldConfig{"enabled": oc}
+	engine := oc
+	engine.Fields = map[string]FieldConfig{"replicas": oc}
+	return map[string]FieldConfig{"engine": engine, "proxy": proxy}
+}
+
+func mergeEngineRaw(t *testing.T, fields map[string]FieldConfig) ([]SchemaAttr, []error, string) {
+	t.Helper()
+	read, _, _ := engineFixture()
+	cfg := &Config{Fields: fields}
+	cfg.SetWriteShapeIndex(engineIndex())
+	var warns []string
+	attrs, _, _, errs := Merge(read, cfg, "resource", nil, func(f string, a ...any) { warns = append(warns, fmt.Sprintf(f, a...)) })
+	return attrs, errs, strings.Join(warns, "")
+}
+
+// A server-owned attribute needs no lifecycle statement: one no payload
+// carries, one a payload marks OUTPUT_ONLY, and everything below either.
+func TestMerge_DerivesComputedOnlyForServerOwned(t *testing.T) {
+	attrs, errs, _ := mergeEngineRaw(t, engineSettableFields())
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+	for _, path := range []string{"engine.url", "status", "status.phase"} {
+		assertComputedOnly(t, attrs, path)
+	}
+	if missing := AttrsWithoutLifecycle(attrs); len(missing) != 0 {
+		t.Errorf("attributes left without a lifecycle: %v", missing)
+	}
+	if a := findAttrPath(t, attrs, "engine.replicas"); !a.Optional {
+		t.Error("engine.replicas is settable and must keep its stated lifecycle")
+	}
+}
+
+// Derivation never guesses for a field the API accepts: silence there is
+// still an undispositioned field.
+func TestMerge_SettableWithoutLifecycleStaysUndeclared(t *testing.T) {
+	fields := engineSettableFields()
+	engine := fields["engine"]
+	engine.Fields = nil
+	fields["engine"] = engine
+
+	attrs, _, _ := mergeEngineRaw(t, fields)
+
+	missing := AttrsWithoutLifecycle(attrs)
+	if len(missing) != 1 || missing[0] != "engine.replicas" {
+		t.Errorf("want only engine.replicas undeclared, got %v", missing)
+	}
+}
+
+// computed_only on a field the payload accepts is the provider declining to
+// expose it. It is honoured without a diagnostic.
+func TestMerge_ComputedOnlyOverSettableIsHonoured(t *testing.T) {
+	fields := engineSettableFields()
+	fields["engine"].Fields["replicas"] = FieldConfig{ComputedOnly: true}
+
+	attrs, errs, warns := mergeEngineRaw(t, fields)
+
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+	assertComputedOnly(t, attrs, "engine.replicas")
+	if strings.Contains(warns, "write-shape") {
+		t.Errorf("unexpected write-shape diagnostic:\n%s", warns)
+	}
+}
+
+// A oneof arm the payload carries but the server always rewrites is declared
+// computed_only with a state pin, the way cluster declares
+// maintenance_window_config.unspecified. The arm keeps both.
+func TestMerge_ComputedOnlyOneofArmKeepsItsPin(t *testing.T) {
+	window := &ProtoMessage{Name: "Window", GoName: "Window", Fields: []ProtoField{
+		{Name: "anytime", Kind: KindBool, Cardinality: "singular", OneofName: "window"},
+		{Name: "unspecified", Kind: KindBool, Cardinality: "singular", OneofName: "window"},
+	}}
+	read := &ProtoMessage{Name: "Thing", GoName: "Thing", Fields: []ProtoField{
+		{Name: "window", Kind: KindMessage, Cardinality: "singular", Nested: window},
+	}}
+	create := &ProtoMessage{Name: "ThingCreate", GoName: "ThingCreate", Fields: []ProtoField{
+		{Name: "window", Kind: KindMessage, Cardinality: "singular", Nested: window},
+	}}
+	idx := newWriteShapeIndex()
+	idx.addPayload(read, create, false)
+	yes, no := true, false
+	cfg := &Config{Fields: map[string]FieldConfig{
+		"window": {Optional: &yes, Computed: &yes, Fields: map[string]FieldConfig{
+			"anytime":     {Optional: &yes, Computed: &no},
+			"unspecified": {ComputedOnly: true, PlanModifiers: []string{modUseStateForUnknown}},
+		}},
+	}}
+	cfg.SetWriteShapeIndex(idx)
+
+	attrs, _, _, errs := Merge(read, cfg, "resource", nil, func(string, ...any) {})
+
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+	assertComputedOnly(t, attrs, "window.unspecified")
+	if a := findAttrPath(t, attrs, "window.unspecified"); !strings.Contains(a.PlanModifiers, "UseStateForUnknown") {
+		t.Errorf("window.unspecified lost its state pin; plan modifiers: %q", a.PlanModifiers)
+	}
+}
+
+// buf.validate marks a server-assigned id required on the read message. That
+// rule must not make the attribute Required when the API accepts no value.
+func TestMerge_ServerOwnedIgnoresProtoRequired(t *testing.T) {
+	required := true
+	read := &ProtoMessage{Name: "Thing", GoName: "Thing", Fields: []ProtoField{
+		{Name: "id", Kind: KindString, Cardinality: "singular", ValidateRules: &bufvalidate.FieldRules{Required: &required}},
+		{Name: "name", Kind: KindString, Cardinality: "singular"},
+	}}
+	create := &ProtoMessage{Name: "ThingCreate", GoName: "ThingCreate", Fields: []ProtoField{
+		{Name: "name", Kind: KindString, Cardinality: "singular"},
+	}}
+	idx := newWriteShapeIndex()
+	idx.addPayload(read, create, false)
+	cfg := &Config{Fields: map[string]FieldConfig{"name": {Required: true}}}
+	cfg.SetWriteShapeIndex(idx)
+
+	attrs, _, _, errs := Merge(read, cfg, "resource", nil, func(string, ...any) {})
+
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+	assertComputedOnly(t, attrs, "id")
+	if v := findAttrPath(t, attrs, "id").Validators; v != "" {
+		t.Errorf("a computed-only attribute takes no validators, got %q", v)
+	}
+}
+
+// The identity field rides the update payload to address the row. Absent from
+// the create payload, it is server-assigned and needs no statement; present
+// there, as a user-chosen name is, it is the caller's.
+func TestMerge_IdentityOnUpdateOnlyIsServerOwned(t *testing.T) {
+	read := &ProtoMessage{Name: "Thing", GoName: "Thing", Fields: []ProtoField{
+		{Name: "id", Kind: KindString, Cardinality: "singular"},
+		{Name: "name", Kind: KindString, Cardinality: "singular"},
+	}}
+	update := &ProtoMessage{Name: "ThingUpdate", GoName: "ThingUpdate", Fields: []ProtoField{
+		{Name: "id", Kind: KindString, Cardinality: "singular"},
+		{Name: "name", Kind: KindString, Cardinality: "singular"},
+	}}
+	merge := func(create *ProtoMessage, fields map[string]FieldConfig) ([]SchemaAttr, []error) {
+		idx := newWriteShapeIndex()
+		idx.addPayload(read, create, false)
+		idx.addPayload(read, update, true)
+		cfg := &Config{Fields: fields}
+		cfg.SetWriteShapeIndex(idx)
+		attrs, _, _, errs := Merge(read, cfg, "resource", nil, func(string, ...any) {})
+		return attrs, errs
+	}
+	nameOnly := &ProtoMessage{Name: "ThingCreate", GoName: "ThingCreate", Fields: []ProtoField{
+		{Name: "name", Kind: KindString, Cardinality: "singular"},
+	}}
+
+	t.Run("derived", func(t *testing.T) {
+		attrs, errs := merge(nameOnly, map[string]FieldConfig{"name": {Required: true}})
+		if len(errs) != 0 {
+			t.Fatalf("unexpected errors: %v", errs)
+		}
+		assertComputedOnly(t, attrs, "id")
+	})
+	t.Run("restated", func(t *testing.T) {
+		_, errs := merge(nameOnly, map[string]FieldConfig{"name": {Required: true}, "id": {ComputedOnly: true}})
+		if len(errs) != 1 || !strings.Contains(errs[0].Error(), "redundant") {
+			t.Fatalf("want one redundancy error, got %v", errs)
+		}
+	})
+	t.Run("caller-chosen identity is not derived", func(t *testing.T) {
+		attrs, errs := merge(update, map[string]FieldConfig{"name": {Required: true}, "id": {Required: true}})
+		if len(errs) != 0 {
+			t.Fatalf("unexpected errors: %v", errs)
+		}
+		if !findAttrPath(t, attrs, "id").Required {
+			t.Error("an identity the create payload accepts keeps its stated lifecycle")
+		}
+	})
+}
+
+func noPayloadStateFixture() (*ProtoMessage, *WriteShapeIndex) {
+	status := &ProtoMessage{Name: "Status", GoName: "Status", Fields: []ProtoField{
+		{Name: "phase", Kind: KindString, Cardinality: "singular"},
+	}}
+	read := &ProtoMessage{Name: "Thing", GoName: "Thing", Fields: []ProtoField{
+		{Name: "name", Kind: KindString, Cardinality: "singular"},
+		{Name: "state", Kind: KindString, Cardinality: "singular"},
+		{Name: "status", Kind: KindMessage, Cardinality: "singular", Nested: status},
+	}}
+	create := &ProtoMessage{Name: "ThingCreate", GoName: "ThingCreate", Fields: []ProtoField{
+		{Name: "name", Kind: KindString, Cardinality: "singular"},
+	}}
+	idx := newWriteShapeIndex()
+	idx.addPayload(read, create, false)
+	return read, idx
+}
+
+// A rename does not hide the yaml entry from the verdict: a lifecycle stated
+// on a renamed server-owned field is still judged, not overwritten.
+func TestMerge_RenamedServerOwnedFieldKeepsItsStatement(t *testing.T) {
+	read, idx := noPayloadStateFixture()
+	yes := true
+	cfg := &Config{Fields: map[string]FieldConfig{
+		"name":  {Required: true},
+		"state": {Rename: "lifecycle_state", Optional: &yes},
+	}}
+	cfg.SetWriteShapeIndex(idx)
+
+	_, _, _, errs := Merge(read, cfg, "resource", nil, func(string, ...any) {})
+	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "on no write payload") {
+		t.Fatalf("want one no-payload error for the renamed field, got %v", errs)
+	}
+}
+
+// An extra attribute states its own lifecycle whatever proto field it reads.
+func TestMerge_ExtraOverServerOwnedFieldStatesComputedOnly(t *testing.T) {
+	read, idx := noPayloadStateFixture()
+	cfg := &Config{Fields: map[string]FieldConfig{
+		"name":       {Required: true},
+		"state_copy": {Extra: true, Type: "string", ComputedOnly: true, FromProto: "state"},
+	}}
+	cfg.SetWriteShapeIndex(idx)
+
+	attrs, _, _, errs := Merge(read, cfg, "resource", nil, func(string, ...any) {})
+	if len(errs) != 0 {
+		t.Fatalf("want no errors, got %v", errs)
+	}
+	assertComputedOnly(t, attrs, "state_copy")
+}
+
+// The classifier judges a child's pin against the container's final
+// lifecycle, derived or stated.
+func TestMerge_ClassifierSeesDerivedContainer(t *testing.T) {
+	read, idx := noPayloadStateFixture()
+	cfg := &Config{Fields: map[string]FieldConfig{
+		"name": {Required: true},
+		"status": {Fields: map[string]FieldConfig{
+			"phase": {PlanModifiers: []string{"UseNonNullStateForUnknown"}},
+		}},
+	}}
+	cfg.SetWriteShapeIndex(idx)
+
+	// The classifier writes its verdict to stderr.
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr := os.Stderr
+	os.Stderr = w
+	_, _, _, errs := Merge(read, cfg, "resource", nil, func(string, ...any) {})
+	os.Stderr = stderr
+	_ = w.Close()
+	out, _ := io.ReadAll(r)
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+	joined := string(out)
+	if strings.Contains(joined, "override is redundant") || !strings.Contains(joined, "conflicts with classifier") {
+		t.Errorf("want a classifier conflict for status.phase, got:\n%s", joined)
 	}
 }

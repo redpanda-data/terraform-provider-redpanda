@@ -168,7 +168,7 @@ The generated code calls these by name; the signatures are conventional but not 
 
 When a proto field is populated only in the Create response and never echoed by Get/Update (e.g. `serviceaccount.client_secret`):
 
-1. YAML: `flatten_skip: true, sensitive: true, computed_only: true`
+1. YAML: `flatten_skip: true, sensitive: true` (the field rides no write payload, so the generator makes it computed-only)
 2. Generator omits the field from Flatten.
 3. **Create**: after `Flatten(ctx, createResp, nil)`, manually inject the value: `model.ClientSecret = types.StringValue(op.GetClientSecret())`.
 4. **Read/Update**: carry the prior value forward — `model.ClientSecret = state.ClientSecret`.

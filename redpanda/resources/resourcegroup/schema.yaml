@@ -6,8 +6,5 @@ version: 1
 name:
   required: true
 
-id:
-  computed_only: true
-
 # created_at / updated_at are auto-excluded by the generator's global
 # timestamp deny, so no explicit exclude entries are needed here.

@@ -31,9 +31,6 @@ allow_deletion:
   computed: true
   default: false
 
-id:
-  computed_only: true
-
 name:
   required: true
   plan_modifiers: [RequiresReplace]
@@ -58,8 +55,6 @@ client_options:
     bootstrap_servers:
       optional: true
       computed: true
-    client_id:
-      computed_only: true
     source_cluster_id:
       optional: true
       computed: true
@@ -100,8 +95,6 @@ client_options:
             scram_mechanism:
               optional: true
               computed: true
-            password_set:
-              computed_only: true
             password_set_at:
               exclude: true
         plain_configuration:
@@ -114,45 +107,29 @@ client_options:
               optional: true
               computed: true
               sensitive: true
-            password_set:
-              computed_only: true
             password_set_at:
               exclude: true
     metadata_max_age_ms:
       optional: true
       computed: true
-    effective_metadata_max_age_ms:
-      computed_only: true
     connection_timeout_ms:
       optional: true
       computed: true
-    effective_connection_timeout_ms:
-      computed_only: true
     retry_backoff_ms:
       optional: true
       computed: true
-    effective_retry_backoff_ms:
-      computed_only: true
     fetch_wait_max_ms:
       optional: true
       computed: true
-    effective_fetch_wait_max_ms:
-      computed_only: true
     fetch_min_bytes:
       optional: true
       computed: true
-    effective_fetch_min_bytes:
-      computed_only: true
     fetch_max_bytes:
       optional: true
       computed: true
-    effective_fetch_max_bytes:
-      computed_only: true
     fetch_partition_max_bytes:
       optional: true
       computed: true
-    effective_fetch_partition_max_bytes:
-      computed_only: true
 
 topic_metadata_sync_options:
   optional: true
@@ -294,8 +271,6 @@ schema_registry_sync_options:
                   optional: true
                   computed: true
                   sensitive: true
-                password_set:
-                  computed_only: true
                 password_set_at:
                   exclude: true
         tls_settings:
@@ -338,8 +313,6 @@ schema_registry_sync_options:
                   optional: true
                   computed: true
                   sensitive: true
-                key_fingerprint:
-                  computed_only: true
             do_not_set_sni_hostname:
               optional: true
               computed: true
@@ -347,7 +320,6 @@ schema_registry_sync_options:
           optional: true
           computed: true
         effective_tail_interval:
-          computed_only: true
           # Mirrors a sibling the user can change; a state pin would hold the
           # stale value and trip inconsistent-result on the next edit.
           plan_modifiers: [None]
@@ -355,7 +327,6 @@ schema_registry_sync_options:
           optional: true
           computed: true
         effective_full_sync_interval:
-          computed_only: true
           # Mirrors a sibling the user can change; a state pin would hold the
           # stale value and trip inconsistent-result on the next edit.
           plan_modifiers: [None]
@@ -363,7 +334,6 @@ schema_registry_sync_options:
           optional: true
           computed: true
         effective_max_source_requests_per_second:
-          computed_only: true
           # Mirrors a sibling the user can change; a state pin would hold the
           # stale value and trip inconsistent-result on the next edit.
           plan_modifiers: [None]
@@ -439,9 +409,3 @@ role_sync_options:
         name:
           required: true
           validator: NameFilterWildcard
-
-state:
-  computed_only: true
-
-reason:
-  computed_only: true

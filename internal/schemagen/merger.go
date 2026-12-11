@@ -65,6 +65,9 @@ func Merge(proto *ProtoMessage, cfg *Config, schemaType string, apiIndex *apides
 	if len(warnSink) > 0 {
 		mc.warnSink = warnSink[0]
 	}
+	if !mc.isDatasource {
+		deriveServerOwnedLifecycle(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "", UpdateContractIdentityProtoField(cfg))
+	}
 	applyFieldConfigs(&attrs, cfg.Fields, proto, "", mc)
 
 	if !mc.isDatasource {
@@ -336,7 +339,7 @@ func applyFieldConfigs(attrs *[]SchemaAttr, fields map[string]FieldConfig, proto
 		if mc.deriveValidators && !fc.SkipProtoValidation {
 			if pf := protoCtx.FindField(name); pf != nil && pf.ValidateRules.GetRequired() {
 				if fc.Optional != nil && *fc.Optional && !fc.ComputedOnly {
-					mc.errorf("yaml %s: proto declares (buf.validate.field).required = true but yaml sets optional: true — drop the override, or mark computed_only if the value is server-populated", path)
+					mc.errorf("yaml %s: proto declares (buf.validate.field).required = true but yaml sets optional: true — drop the override; a server-populated value needs no lifecycle statement when no write payload accepts it, and computed_only when one does", path)
 				}
 			}
 		}

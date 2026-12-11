@@ -30,7 +30,8 @@ api:                                                       # RPC overrides; mini
 
 ### Lifecycle (mutually-exclusive groups)
 
-- `computed_only: true` — server-populates; no user input
+- no statement: a proto field the API accepts no value for (on no create or update payload, `OUTPUT_ONLY` on the payload, or an `id` only the update payload carries) is generated computed-only, and restating `computed_only` there fails generation
+- `computed_only: true` — only for a field the payload accepts but the schema must not expose (`cluster.maintenance_window_config.unspecified`), and for `extra:` fields
 - `optional: true, computed: true` — mutable user input with server default (most common)
 - `optional: true` (no `computed`) — immutable user input; pair with `plan_modifiers: [RequiresReplace]`
 - `required: true` — user must set; **breaking change to add to an existing resource**
