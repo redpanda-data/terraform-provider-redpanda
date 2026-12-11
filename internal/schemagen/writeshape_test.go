@@ -15,9 +15,6 @@
 package schemagen
 
 import (
-	"fmt"
-	"io"
-	"os"
 	"strings"
 	"testing"
 
@@ -151,8 +148,9 @@ func TestMerge_WriteShapeDiagnostics_Fire(t *testing.T) {
 		hasUpdate:    true,
 	})
 
-	var warns []string
-	Merge(proto, declareLifecycle(proto, cfg), "resource", nil, func(f string, a ...any) { warns = append(warns, fmt.Sprintf(f, a...)) })
+	diags := collected(t, cfg)
+	Merge(proto, declareLifecycle(proto, cfg), "resource", nil)
+	warns := rendered(diags)
 	joined := strings.Join(warns, "\n")
 
 	// Read-only although the payload accepts it: the schema's choice, no diagnostic.
@@ -303,7 +301,8 @@ func mergeEngine(t *testing.T, fields map[string]FieldConfig) []error {
 	read, _, _ := engineFixture()
 	cfg := &Config{Fields: fields}
 	cfg.SetWriteShapeIndex(engineIndex())
-	_, _, _, errs := Merge(read, declareLifecycle(read, cfg), "resource", nil, func(string, ...any) {})
+	collected(t, cfg)
+	_, _, _, errs := Merge(read, declareLifecycle(read, cfg), "resource", nil)
 	return errs
 }
 
@@ -369,7 +368,8 @@ func TestMerge_SettableOnNoPayloadFails(t *testing.T) {
 	}}
 	cfg.SetWriteShapeIndex(idx)
 
-	_, _, _, errs := Merge(read, cfg, "resource", nil, func(string, ...any) {})
+	collected(t, cfg)
+	_, _, _, errs := Merge(read, cfg, "resource", nil)
 
 	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "state") || !strings.Contains(errs[0].Error(), "no write payload") {
 		t.Fatalf("want one error naming state and \"no write payload\", got %v", errs)
@@ -399,7 +399,8 @@ func TestMerge_OutOfBandContainerExemptsItsLeaves(t *testing.T) {
 	}}
 	cfg.SetWriteShapeIndex(idx)
 
-	_, _, _, errs := Merge(read, declareLifecycle(read, cfg), "resource", nil, func(string, ...any) {})
+	collected(t, cfg)
+	_, _, _, errs := Merge(read, declareLifecycle(read, cfg), "resource", nil)
 	if len(errs) != 0 {
 		t.Fatalf("want no errors, got %v", errs)
 	}
@@ -455,7 +456,8 @@ func TestMerge_OneofArmOfOutputOnlyLeavesKeepsComputed(t *testing.T) {
 	cfg := &Config{}
 	cfg.SetWriteShapeIndex(idx)
 
-	attrs, _, _, errs := Merge(read, declareLifecycle(read, cfg), "resource", nil, func(string, ...any) {})
+	collected(t, cfg)
+	attrs, _, _, errs := Merge(read, declareLifecycle(read, cfg), "resource", nil)
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
@@ -477,8 +479,9 @@ func TestMerge_MarkedPayloadFieldIsDerivedQuietly(t *testing.T) {
 	cfg := &Config{}
 	cfg.SetWriteShapeIndex(idx)
 
-	var warns []string
-	attrs, _, _, errs := Merge(read, cfg, "resource", nil, func(f string, a ...any) { warns = append(warns, fmt.Sprintf(f, a...)) })
+	diags := collected(t, cfg)
+	attrs, _, _, errs := Merge(read, cfg, "resource", nil)
+	warns := rendered(diags)
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
@@ -532,8 +535,9 @@ func mergeEngineRaw(t *testing.T, fields map[string]FieldConfig) ([]SchemaAttr, 
 	read, _, _ := engineFixture()
 	cfg := &Config{Fields: fields}
 	cfg.SetWriteShapeIndex(engineIndex())
-	var warns []string
-	attrs, _, _, errs := Merge(read, cfg, "resource", nil, func(f string, a ...any) { warns = append(warns, fmt.Sprintf(f, a...)) })
+	diags := collected(t, cfg)
+	attrs, _, _, errs := Merge(read, cfg, "resource", nil)
+	warns := rendered(diags)
 	return attrs, errs, strings.Join(warns, "")
 }
 
@@ -613,7 +617,8 @@ func TestMerge_ComputedOnlyOneofArmKeepsItsPin(t *testing.T) {
 	}}
 	cfg.SetWriteShapeIndex(idx)
 
-	attrs, _, _, errs := Merge(read, cfg, "resource", nil, func(string, ...any) {})
+	collected(t, cfg)
+	attrs, _, _, errs := Merge(read, cfg, "resource", nil)
 
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %v", errs)
@@ -640,7 +645,8 @@ func TestMerge_ServerOwnedIgnoresProtoRequired(t *testing.T) {
 	cfg := &Config{Fields: map[string]FieldConfig{"name": {Required: true}}}
 	cfg.SetWriteShapeIndex(idx)
 
-	attrs, _, _, errs := Merge(read, cfg, "resource", nil, func(string, ...any) {})
+	collected(t, cfg)
+	attrs, _, _, errs := Merge(read, cfg, "resource", nil)
 
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %v", errs)
@@ -669,7 +675,8 @@ func TestMerge_IdentityOnUpdateOnlyIsServerOwned(t *testing.T) {
 		idx.addPayload(read, update, true)
 		cfg := &Config{Fields: fields}
 		cfg.SetWriteShapeIndex(idx)
-		attrs, _, _, errs := Merge(read, cfg, "resource", nil, func(string, ...any) {})
+		collected(t, cfg)
+		attrs, _, _, errs := Merge(read, cfg, "resource", nil)
 		return attrs, errs
 	}
 	nameOnly := &ProtoMessage{Name: "ThingCreate", GoName: "ThingCreate", Fields: []ProtoField{
@@ -728,7 +735,8 @@ func TestMerge_RenamedServerOwnedFieldKeepsItsStatement(t *testing.T) {
 	}}
 	cfg.SetWriteShapeIndex(idx)
 
-	_, _, _, errs := Merge(read, cfg, "resource", nil, func(string, ...any) {})
+	collected(t, cfg)
+	_, _, _, errs := Merge(read, cfg, "resource", nil)
 	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "on no write payload") {
 		t.Fatalf("want one no-payload error for the renamed field, got %v", errs)
 	}
@@ -743,7 +751,8 @@ func TestMerge_ExtraOverServerOwnedFieldStatesComputedOnly(t *testing.T) {
 	}}
 	cfg.SetWriteShapeIndex(idx)
 
-	attrs, _, _, errs := Merge(read, cfg, "resource", nil, func(string, ...any) {})
+	collected(t, cfg)
+	attrs, _, _, errs := Merge(read, cfg, "resource", nil)
 	if len(errs) != 0 {
 		t.Fatalf("want no errors, got %v", errs)
 	}
@@ -762,21 +771,12 @@ func TestMerge_ClassifierSeesDerivedContainer(t *testing.T) {
 	}}
 	cfg.SetWriteShapeIndex(idx)
 
-	// The classifier writes its verdict to stderr.
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	stderr := os.Stderr
-	os.Stderr = w
-	_, _, _, errs := Merge(read, cfg, "resource", nil, func(string, ...any) {})
-	os.Stderr = stderr
-	_ = w.Close()
-	out, _ := io.ReadAll(r)
+	diags := collected(t, cfg)
+	_, _, _, errs := Merge(read, cfg, "resource", nil)
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
-	joined := string(out)
+	joined := strings.Join(rendered(diags), "\n")
 	if strings.Contains(joined, "override is redundant") || !strings.Contains(joined, "conflicts with classifier") {
 		t.Errorf("want a classifier conflict for status.phase, got:\n%s", joined)
 	}

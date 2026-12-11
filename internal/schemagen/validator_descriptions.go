@@ -16,13 +16,12 @@ package schemagen
 
 import (
 	"fmt"
-	"log"
 	"strings"
 
 	bufvalidate "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 )
 
-func constraintSummary(rules *bufvalidate.FieldRules, fieldPath string) string {
+func constraintSummary(rules *bufvalidate.FieldRules, fieldPath string, diags *Diagnostics) string {
 	if rules == nil {
 		return ""
 	}
@@ -54,7 +53,7 @@ func constraintSummary(rules *bufvalidate.FieldRules, fieldPath string) string {
 
 	default:
 		if t != nil {
-			log.Printf("[schemagen warning] %s: unrecognized buf.validate.field type %T", fieldPath, t)
+			diags.Warnf("validator-description", "%s: unrecognized buf.validate.field type %T", fieldPath, t)
 		}
 	}
 

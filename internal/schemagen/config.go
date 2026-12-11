@@ -61,6 +61,8 @@ type Config struct {
 	maskContract *MaskContract
 
 	writeShape *WriteShapeIndex
+
+	diagnostics *Diagnostics
 }
 
 // SetWriteShapeIndex attaches the create/update path index; cmd/schemagen

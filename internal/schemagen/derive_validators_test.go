@@ -179,7 +179,7 @@ func TestConstraintSummary_StringPattern(t *testing.T) {
 			},
 		},
 	}
-	got := constraintSummary(rules, "foo.bar")
+	got := constraintSummary(rules, "foo.bar", nil)
 	if !strings.Contains(got, "Length must be exactly 3.") {
 		t.Errorf("missing length-exactly summary; got %q", got)
 	}
@@ -191,7 +191,7 @@ func TestConstraintSummary_StringPattern(t *testing.T) {
 // TestConstraintSummary_OnlyRequired returns empty because Required surfaces
 // via the Required flag, not the description.
 func TestConstraintSummary_OnlyRequired(t *testing.T) {
-	if got := constraintSummary(fieldRulesRequired(), "foo.bar"); got != "" {
+	if got := constraintSummary(fieldRulesRequired(), "foo.bar", nil); got != "" {
 		t.Errorf("only-required rules should produce empty summary; got %q", got)
 	}
 }
@@ -238,7 +238,7 @@ func TestConstraintSummary_Int32Range(t *testing.T) {
 			},
 		},
 	}
-	if got := constraintSummary(rules, "foo"); !strings.Contains(got, "Must be between 1 and 99 (inclusive).") {
+	if got := constraintSummary(rules, "foo", nil); !strings.Contains(got, "Must be between 1 and 99 (inclusive).") {
 		t.Errorf("int32 range summary: got %q", got)
 	}
 }
@@ -277,7 +277,7 @@ func TestConstraintSummary_MixedBounds(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := constraintSummary(tc.rules, "foo")
+			got := constraintSummary(tc.rules, "foo", nil)
 			if !strings.Contains(got, tc.want) {
 				t.Errorf("mixed bounds summary: want %q in %q", tc.want, got)
 			}
