@@ -74,6 +74,7 @@ func Merge(proto *ProtoMessage, cfg *Config, schemaType string, apiIndex *apides
 		checkOneofArmOverrides(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
 		warnWriteShapeDisagreements(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "", UpdateContractIdentityProtoField(cfg))
 		deriveNestedRequiresReplace(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
+		reportImmutableOnUpdate(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
 		deriveSensitive(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
 	}
 	checkSecrets(attrs, cfg.Fields, cfg.SecretsPolicy(), mc, "", "")
