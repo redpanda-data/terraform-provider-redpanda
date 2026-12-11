@@ -48,7 +48,7 @@ func BridgeWriteShapeRules(walked *ProtoMessage, cfg *Config, schemaType string,
 	ref := resolvePayload(rpc, lookup)
 	if ref.Message == nil {
 		if rpc.PayloadField != "" {
-			cfg.Diagnostics().Warnf("rule-bridge", "%s.%s has no nested payload message, rules not bridged", rpc.Request, rpc.PayloadField)
+			cfg.Diagnostics().Errorf("rule-bridge", "%s.%s has no nested payload message, so its validate rules cannot be bridged; check the rpc payload_field", rpc.Request, rpc.PayloadField)
 			return nil
 		}
 		return fmt.Errorf("bridge rules: request %s does not resolve", rpc.Request)
@@ -77,14 +77,14 @@ func bridgeMessageRules(read, write *ProtoMessage, path string, diags *Diagnosti
 			continue
 		}
 		if rf.Cardinality != wf.Cardinality || rf.Kind != wf.Kind || rf.MapValKind != wf.MapValKind {
-			diags.Warnf("rule-bridge", "%s: read shape is %s/%s but write shape is %s/%s, rules not bridged",
+			diags.Errorf("rule-bridge", "%s: read shape is %s/%s but write shape is %s/%s, so the write rules cannot be bridged; exclude the field or set skip_proto_validation",
 				joinPath(path, rf.Name), rf.Cardinality, rf.Kind, wf.Cardinality, wf.Kind)
 			continue
 		}
 		if rf.ValidateRules == nil && wf.ValidateRules != nil {
 			cloned, ok := proto.Clone(wf.ValidateRules).(*bufvalidate.FieldRules)
 			if !ok {
-				diags.Warnf("rule-bridge", "%s: cloned rules are %T, not *bufvalidate.FieldRules, rules not bridged",
+				diags.Errorf("rule-bridge", "%s: cloned rules are %T, not *bufvalidate.FieldRules, so they cannot be bridged",
 					joinPath(path, rf.Name), proto.Clone(wf.ValidateRules))
 				continue
 			}

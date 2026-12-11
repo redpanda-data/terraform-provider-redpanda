@@ -48,6 +48,18 @@ enum_carveouts:
   - enum: DayOfWeek
     reason: lives in google.type proto package where each enum is in its own Go package (dayofweek, month, etc.); enumgen's per-proto-package goImports map doesn't model that
 
+# State pins that deliberately differ from the one the generator picks. Every
+# entry names the schema's api_schema, the attribute path and the reason it
+# stands; a disagreement with no entry, or an entry that excuses nothing,
+# fails generation.
+state_pins:
+  - schema: Cluster
+    path: maintenance_window_config.unspecified
+    reason: null is a settled value for this arm and must carry from state; the generator's pick leaves a null unknown on every plan
+  - schema: Pipeline
+    path: service_account.secret_version
+    reason: null is a settled value when no version is set and must carry from state; the generator's pick leaves a null unknown on every plan
+
 # Exceptions to the generator's secret checks. Every entry names the
 # schema's api_schema, the payload path and the reason it stands; an entry
 # that excuses nothing fails generation.

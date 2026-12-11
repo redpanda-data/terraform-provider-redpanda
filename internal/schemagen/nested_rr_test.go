@@ -94,7 +94,7 @@ func TestMerge_NestedRequiresReplaceFromUpdatePayload(t *testing.T) {
 		{"the update payload marks it OUTPUT_ONLY", nestedRRCase{leaf: FieldConfig{Optional: &yes}, outputOnlyOnUpdate: true}, rr},
 		{"computed-only leaf", nestedRRCase{leaf: FieldConfig{ComputedOnly: true}}, nil},
 		{"written by a side call", nestedRRCase{leaf: FieldConfig{Optional: &yes}, block: FieldConfig{UpdatableOutOfBand: true}}, nil},
-		{"yaml modifier stays ahead of the derived one", nestedRRCase{leaf: FieldConfig{Optional: &yes, Computed: &yes, PlanModifiers: []string{modUseStateForUnknown}}}, []string{modUseStateForUnknown, modRequiresReplace}},
+		{"yaml modifier stays ahead of the derived one", nestedRRCase{leaf: FieldConfig{Optional: &yes, Computed: &yes, Default: "x", PlanModifiers: []string{modUseStateForUnknown}}}, []string{modUseStateForUnknown, modRequiresReplace}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			leaf, _, errs := mergeNestedRR(t, c.in)
@@ -144,21 +144,18 @@ func TestMerge_NestedRequiresReplaceMarksOnlyNestedProtoLeaves(t *testing.T) {
 }
 
 // A modifier that decides replacement or state for itself (a conditional
-// replace, a write-once rule, None) is left alone: a plain marker beside it
+// replace, a write-once rule, None) fails generation: a plain marker beside it
 // would undo the condition or replace on every plan.
-func TestMerge_NestedLeafWithItsOwnModifierIsReported(t *testing.T) {
+func TestMerge_NestedLeafWithItsOwnModifierFails(t *testing.T) {
 	yes := true
 	for _, mod := range []string{"RequiresReplaceIfConfigured", "PublicSubnetsWriteOnce", "None"} {
 		t.Run(mod, func(t *testing.T) {
-			leaf, d, errs := mergeNestedRR(t, nestedRRCase{leaf: FieldConfig{Optional: &yes, Computed: &yes, PlanModifiers: []string{mod}}})
-			if len(errs) != 0 {
-				t.Fatalf("unexpected errors: %v", errs)
-			}
+			leaf, _, errs := mergeNestedRR(t, nestedRRCase{leaf: FieldConfig{Optional: &yes, Computed: &yes, PlanModifiers: []string{mod}}})
 			if hasRequiresReplace(leaf.PlanModifierNames) {
 				t.Fatalf("no plain marker is added beside %s: %v", mod, leaf.PlanModifierNames)
 			}
-			if !hasDiagnostic(d, SeverityWarn, "nested-rr", "block.leaf") {
-				t.Fatalf("want a nested-rr warning, got %s", rendered(d))
+			if !errorsMention(errs, "nested-rr", "block.leaf") {
+				t.Fatalf("want a nested-rr error, got %v", errs)
 			}
 		})
 	}

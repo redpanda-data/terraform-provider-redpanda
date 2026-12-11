@@ -49,11 +49,8 @@ func protoWithRules() *ProtoMessage {
 	}
 }
 
-// TestProtoValidators_SkipProtoValidationField: per-field opt-out from
-// proto-validate cross-check. Yaml sets optional: true on a proto-required
-// field WITH skip_proto_validation: true; the field stays Optional and no
-// drift error is raised. Without the skip, the merge errors (covered by
-// TestDeriveValidators_OptionalOverrideErrors below).
+// skip_proto_validation opts one field out of validator derivation: the field
+// stays Optional and carries no derived validator.
 func TestProtoValidators_SkipProtoValidationField(t *testing.T) {
 	tru := true
 	cfg := &Config{
@@ -64,7 +61,7 @@ func TestProtoValidators_SkipProtoValidationField(t *testing.T) {
 	}
 	attrs, _, _, errs := Merge(protoWithRules(), cfg, "resource", nil)
 	if len(errs) > 0 {
-		t.Fatalf("skip_proto_validation should suppress drift error; got %v", errs)
+		t.Fatalf("unexpected errors: %v", errs)
 	}
 	mh := findAttrNamed(attrs, "must_have")
 	if mh == nil {
@@ -154,10 +151,10 @@ func TestDeriveValidators_ComputedOverrideAllowed(t *testing.T) {
 	}
 }
 
-// TestDeriveValidators_OptionalOverrideErrors: yaml that explicitly sets
-// `optional: true` on a buf.validate-required field is a drift error: it
-// hides the proto signal under a stale yaml override.
-func TestDeriveValidators_OptionalOverrideErrors(t *testing.T) {
+// A required rule on the read message decides nothing: Required comes from
+// the create payload, so yaml optional over a read-message rule passes and
+// the attribute stays Optional.
+func TestDeriveValidators_OptionalOverReadMessageRulePasses(t *testing.T) {
 	tru := true
 	cfg := &Config{
 		API: &APIConfig{},
@@ -165,12 +162,12 @@ func TestDeriveValidators_OptionalOverrideErrors(t *testing.T) {
 			"must_have": {Optional: &tru},
 		},
 	}
-	_, _, _, errs := Merge(protoWithRules(), cfg, "resource", nil)
-	if len(errs) == 0 {
-		t.Fatal("expected drift error for explicit optional: true override on a buf.validate-required field")
+	attrs, _, _, errs := Merge(protoWithRules(), cfg, "resource", nil)
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %v", errs)
 	}
-	if !containsErr(errs, "must_have") {
-		t.Errorf("error should name the conflicting field; got %v", errs)
+	if mh := findAttrNamed(attrs, "must_have"); mh == nil || !mh.Optional || mh.Required {
+		t.Errorf("must_have stays Optional, got %+v", mh)
 	}
 }
 

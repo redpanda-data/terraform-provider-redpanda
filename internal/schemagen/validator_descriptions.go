@@ -53,7 +53,7 @@ func constraintSummary(rules *bufvalidate.FieldRules, fieldPath string, diags *D
 
 	default:
 		if t != nil {
-			diags.Warnf("validator-description", "%s: unrecognized buf.validate.field type %T", fieldPath, t)
+			diags.Errorf("validator-description", "%s: unrecognized buf.validate.field type %T", fieldPath, t)
 		}
 	}
 

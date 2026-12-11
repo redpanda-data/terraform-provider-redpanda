@@ -149,7 +149,7 @@ func TestMerge_WriteShapeDiagnostics_Fire(t *testing.T) {
 	})
 
 	diags := collected(t, cfg)
-	attrs, _, _, _ := Merge(proto, declareLifecycle(proto, cfg), "resource", nil)
+	attrs, _, _, errs := Merge(proto, declareLifecycle(proto, cfg), "resource", nil)
 	warns := rendered(diags)
 	joined := strings.Join(warns, "\n")
 
@@ -165,8 +165,8 @@ func TestMerge_WriteShapeDiagnostics_Fire(t *testing.T) {
 		t.Errorf("a derived marker needs no diagnostic; got:\n%s", joined)
 	}
 	// A conditional RequiresReplaceIf* must not count as coverage.
-	if !strings.Contains(joined, "block.guarded") {
-		t.Errorf("conditional RequiresReplace must not count as covered; got:\n%s", joined)
+	if !errorsMention(errs, "nested-rr", "block.guarded") {
+		t.Errorf("conditional RequiresReplace must not count as covered; got: %v", errs)
 	}
 }
 
@@ -612,13 +612,14 @@ func TestMerge_ComputedOnlyOneofArmKeepsItsPin(t *testing.T) {
 	idx := newWriteShapeIndex()
 	idx.addPayload(read, create, false)
 	yes, no := true, false
-	cfg := &Config{Fields: map[string]FieldConfig{
+	cfg := &Config{APISchema: "Thing", Fields: map[string]FieldConfig{
 		"window": {Optional: &yes, Computed: &yes, Fields: map[string]FieldConfig{
 			"anytime":     {Optional: &yes, Computed: &no},
 			"unspecified": {ComputedOnly: true, PlanModifiers: []string{modUseStateForUnknown}},
 		}},
 	}}
 	cfg.SetWriteShapeIndex(idx)
+	cfg.SetStatePinPolicy(&StatePinPolicy{Entries: []SecretsEntry{{Schema: "Thing", Path: "window.unspecified", Reason: "null is a settled value for the arm"}}})
 
 	collected(t, cfg)
 	attrs, _, _, errs := Merge(read, cfg, "resource", nil)
@@ -774,13 +775,9 @@ func TestMerge_ClassifierSeesDerivedContainer(t *testing.T) {
 	}}
 	cfg.SetWriteShapeIndex(idx)
 
-	diags := collected(t, cfg)
+	collected(t, cfg)
 	_, _, _, errs := Merge(read, cfg, "resource", nil)
-	if len(errs) != 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-	joined := strings.Join(rendered(diags), "\n")
-	if strings.Contains(joined, "override is redundant") || !strings.Contains(joined, "conflicts with classifier") {
-		t.Errorf("want a classifier conflict for status.phase, got:\n%s", joined)
+	if len(errs) != 1 || !errorsMention(errs, "yaml status.phase", "disagrees with the generator") {
+		t.Errorf("want one disagreement error for status.phase, got %v", errs)
 	}
 }

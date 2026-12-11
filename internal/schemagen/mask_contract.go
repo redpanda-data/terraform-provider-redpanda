@@ -50,10 +50,10 @@ func maskContractVerdictFor(inContract, hasRequiresReplace bool) maskContractVer
 // attrs stay yaml-owned. Pure synthetics (no proto backing and no from_proto)
 // are invisible to the contract and skipped.
 //
-// A hand-maintained (non-WarnOnly) contract auto-derives RequiresReplace for
-// out-of-contract fields and only flags genuine contradictions. A WarnOnly
+// A hand-maintained (non-CheckOnly) contract auto-derives RequiresReplace for
+// out-of-contract fields and only flags genuine contradictions. A CheckOnly
 // contract (derived from the update payload proto descriptor) never mutates
-// plan modifiers; it warns in both directions instead (Direction A: a payload
+// plan modifiers; it fails in both directions instead (Direction A: a payload
 // field marked RequiresReplace; Direction B: a non-payload field missing it).
 func deriveMaskContractRequiresReplace(attrs []SchemaAttr, fields map[string]FieldConfig, contract *MaskContract, mc *mergeCtx) {
 	for i := range attrs {
@@ -78,15 +78,13 @@ func deriveMaskContractRequiresReplace(attrs []SchemaAttr, fields map[string]Fie
 			}
 		}
 		verdict := maskContractVerdictFor(inContract, hasRR)
-		if contract.WarnOnly {
+		if contract.CheckOnly {
 			switch verdict {
 			case maskVerdictDerive:
-				mc.diags.Warnf("mask-contract",
-					"%s.%s: %q is not in the update payload but is missing RequiresReplace — add it (the control plane cannot update it in place)",
+				mc.errorf("mask-contract: %s.%s: %q is not in the update payload but is missing RequiresReplace — add it (the control plane cannot update it in place)",
 					mc.resourceLabel, a.Name, key)
 			case maskVerdictConflict:
-				mc.diags.Warnf("mask-contract",
-					"%s.%s: plan_modifiers lists RequiresReplace but %q is in the update payload — remove it so the field updates in place",
+				mc.errorf("mask-contract: %s.%s: plan_modifiers lists RequiresReplace but %q is in the update payload — remove it so the field updates in place",
 					mc.resourceLabel, a.Name, key)
 			case maskVerdictRedundant, maskVerdictAgree:
 			default:
@@ -102,12 +100,9 @@ func deriveMaskContractRequiresReplace(attrs []SchemaAttr, fields map[string]Fie
 			// the carried value before RequiresReplace compares.
 			a.PlanModifierNames = append(a.PlanModifierNames, modRequiresReplace)
 		case maskVerdictRedundant:
-			mc.diags.Infof("mask-contract",
-				"%s.%s: yaml RequiresReplace is redundant — derived from the update-mask contract; the override can be removed",
-				mc.resourceLabel, a.Name)
+			mc.errorf("yaml %s: plan_modifiers RequiresReplace is redundant: %q is outside the update-mask contract and the attribute is generated with it; remove it", a.Name, key)
 		case maskVerdictConflict:
-			mc.diags.Warnf("mask-contract",
-				"%s.%s: plan_modifiers lists RequiresReplace but %q is updatable per the update-mask contract — keep only if intentional",
+			mc.errorf("mask-contract: %s.%s: plan_modifiers lists RequiresReplace but %q is updatable per the update-mask contract; remove it so the field updates in place",
 				mc.resourceLabel, a.Name, key)
 		case maskVerdictAgree:
 		default:

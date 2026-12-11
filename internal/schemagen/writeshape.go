@@ -355,25 +355,6 @@ func resolvePayload(rpc *RPCConfig, lookup ProtoLookup) payloadRef {
 	return ref
 }
 
-// applyOneofArmLifecycle drops Computed from oneof arms the user selects.
-// Computed attaches UseStateForUnknown, which anchors the outgoing arm and
-// fails apply with "inconsistent result after apply" on a switch; a
-// server-reported arm keeps it, since planning that null fails the same check.
-//
-// Runs after yaml so force_type has collapsed presence-only arms to leaves,
-// and before plan-modifier selection.
-func applyOneofArmLifecycle(attrs []SchemaAttr, fields map[string]FieldConfig, idx *WriteShapeIndex, parentPath string) {
-	for i := range attrs {
-		a := &attrs[i]
-		fc := entryFor(fields, a)
-		path := joinPath(parentPath, writeKey(a, fc))
-		if a.IsOneofArm && a.Optional && attrHasSettableLeaf(a, fc, path, idx) {
-			a.Computed = false
-		}
-		applyOneofArmLifecycle(a.NestedAttrs, childFields(fc), idx, path)
-	}
-}
-
 func childFields(fc *FieldConfig) map[string]FieldConfig {
 	if fc == nil {
 		return nil
@@ -381,28 +362,24 @@ func childFields(fc *FieldConfig) map[string]FieldConfig {
 	return fc.Fields
 }
 
-// checkOneofArmOverrides reports yaml overrides that re-introduce the anchor
-// applyOneofArmLifecycle removes from an arm the user selects. Runs post-merge
-// so the subtree it inspects has already had exclude:/todo: pruned.
-//
-// computed: true warns. The lifecycle pass clears it, so the outcome is still
-// correct and the override is merely redundant. An explicit state-pin plan
-// modifier is an error: nothing downstream clears it, so it survives onto an
-// Optional-only attribute and anchors the outgoing arm anyway. Silently
-// stripping it would discard something the author asked for with no feedback.
+// checkOneofArmOverrides fails on a yaml override that anchors a oneof arm the
+// user selects: computed: true, which attaches UseStateForUnknown, or an
+// explicit state-pin plan modifier. Either keeps the outgoing arm in the plan,
+// and switching arms then fails apply with "inconsistent result after apply".
+// A server-reported arm keeps its anchor, since planning that null fails the
+// same check. Runs post-merge so the subtree it inspects has already had
+// exclude:/todo: pruned and force_type has collapsed presence-only arms.
 func checkOneofArmOverrides(attrs []SchemaAttr, fields map[string]FieldConfig, idx *WriteShapeIndex, mc *mergeCtx, parentPath string) {
 	for i := range attrs {
 		a := &attrs[i]
 		fc := entryFor(fields, a)
 		path := joinPath(parentPath, writeKey(a, fc))
-		// a.Optional mirrors applyOneofArmLifecycle's own condition: it only
-		// clears Computed from arms the user selects, so only those can end up
-		// with an orphaned pin. A read-only arm keeps its anchor legitimately,
-		// even when its own path appears on a write payload, as an empty
-		// presence-only arm always does.
+		// Only an arm the user selects is judged. A read-only arm keeps its
+		// anchor legitimately, even when its own path appears on a write
+		// payload, as an empty presence-only arm always does.
 		if a.IsOneofArm && a.Optional && fc != nil && attrHasSettableLeaf(a, fc, path, idx) {
 			if fc.Computed != nil && *fc.Computed {
-				mc.diags.Warnf("oneof", "%s.%s: computed: true on a selectable arm — UseStateForUnknown will anchor it, and switching arms then fails with \"inconsistent result after apply\"; drop the override",
+				mc.errorf("oneof: %s.%s: computed: true on a selectable arm — UseStateForUnknown will anchor it, and switching arms then fails with \"inconsistent result after apply\"; drop the override",
 					mc.resourceLabel, path)
 			}
 			if pin := statePinModifier(fc.PlanModifiers); pin != "" {
@@ -586,9 +563,10 @@ func protoBacked(a *SchemaAttr, fc *FieldConfig) bool {
 // RequiresReplace that restates the payload fails generation.
 //
 // A leaf whose yaml states a modifier that decides replacement or state for
-// itself (a conditional replace, a write-once rule, None) is reported and
-// left alone: a plain marker beside it would undo the condition, or replace
-// on every plan once None has kept the state pin off.
+// itself (a conditional replace, a write-once rule, None) fails generation: a
+// plain marker beside it would undo the condition, or replace on every plan
+// once None has kept the state pin off, and without one its other edits reach
+// an update that cannot carry them.
 func deriveNestedRequiresReplace(attrs []SchemaAttr, fields map[string]FieldConfig, idx *WriteShapeIndex, mc *mergeCtx, parentPath string) {
 	for i := range attrs {
 		a := &attrs[i]
@@ -602,7 +580,7 @@ func deriveNestedRequiresReplace(attrs []SchemaAttr, fields map[string]FieldConf
 			case fc != nil && hasRequiresReplace(fc.PlanModifiers):
 				mc.errorf("yaml %s: plan_modifiers RequiresReplace is redundant: the update payload does not carry %q and the attribute is generated with it; remove it", path, path)
 			case statesOwnModifier(a.PlanModifierNames):
-				mc.diags.Warnf("nested-rr", "%s.%s: settable but absent from the update payload, and its own plan modifier decides replacement, so none is derived",
+				mc.errorf("nested-rr: %s.%s: settable but absent from the update payload, and its own plan modifier lets other edits reach an update that cannot carry them; use RequiresReplace or mark the parent updatable_out_of_band",
 					mc.resourceLabel, path)
 			case !hasRequiresReplace(a.PlanModifierNames):
 				a.PlanModifierNames = append(a.PlanModifierNames, modRequiresReplace)

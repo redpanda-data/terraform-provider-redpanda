@@ -51,7 +51,7 @@ func TestEntryWriteKey(t *testing.T) {
 }
 
 // A yaml statement under a renamed container reaches the write-shape checks.
-func TestMerge_OneofArmOverrideUnderRenamedContainer_Warns(t *testing.T) {
+func TestMerge_OneofArmOverrideUnderRenamedContainer_Fails(t *testing.T) {
 	proto := &ProtoMessage{
 		Name: "Thing",
 		Fields: []ProtoField{{
@@ -73,10 +73,10 @@ func TestMerge_OneofArmOverrideUnderRenamedContainer_Warns(t *testing.T) {
 		hasCreate: true,
 		hasUpdate: true,
 	})
-	d := collected(t, cfg)
-	Merge(proto, cfg, "resource", nil)
-	if !hasDiagnostic(d, SeverityWarn, "oneof", "cloudprovider.aws") {
-		t.Fatalf("want a oneof warning for the arm under the renamed container, got %v", d.Entries())
+	collected(t, cfg)
+	_, _, _, errs := Merge(proto, cfg, "resource", nil)
+	if !errorsMention(errs, "oneof", "cloudprovider.aws") {
+		t.Fatalf("want a oneof error for the arm under the renamed container, got %v", errs)
 	}
 }
 
@@ -93,7 +93,7 @@ func TestAttrHasSettableLeaf_ChildKeyedByExpandProtoName(t *testing.T) {
 func TestMaskContract_RenamedAttrKeyedByExpandProtoName(t *testing.T) {
 	attrs := []SchemaAttr{{Name: "version", ProtoName: "current_version", Optional: true}}
 	fields := map[string]FieldConfig{"current_version": {Rename: "version", ExpandProtoName: "target_version"}}
-	contract := &MaskContract{TopLevel: map[string]bool{"target_version": true}, WarnOnly: true}
+	contract := &MaskContract{TopLevel: map[string]bool{"target_version": true}, CheckOnly: true}
 	diags := NewDiagnostics(nil)
 	deriveMaskContractRequiresReplace(attrs, fields, contract, &mergeCtx{resourceLabel: "Thing", diags: diags})
 	if got := rendered(diags); len(got) != 0 {

@@ -24,7 +24,6 @@ mechanism:
   optional: true
   computed: true
   has_presence: true
-  plan_modifiers: [UseStateForUnknown]
   validator: "OneOf{values: |scram-sha-256|scram-sha-512}"
   # Proto marks mechanism required, but TF treats it as Optional+Computed so
   # the server-supplied default surfaces in state. The OneOf{} validator

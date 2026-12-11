@@ -60,7 +60,7 @@ func deriveRepeatedRuleValidators(attrs []SchemaAttr, proto *ProtoMessage, paren
 			continue
 		}
 		if validatorAttrType(a.AttrType) != "List" {
-			diags.Warnf("repeated-rule", "%s: repeated buf.validate rules on non-list attr type %s, validators skipped",
+			diags.Errorf("repeated-rule", "%s: repeated buf.validate rules on non-list attr type %s: no validator can be generated; fix force_type or set skip_proto_validation",
 				joinPath(parentPath, a.ProtoName), a.AttrType)
 			continue
 		}
