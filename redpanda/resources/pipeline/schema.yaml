@@ -16,7 +16,6 @@ api:
     diff_mask: full
 
 display_name:
-  required: true
   validator: "StringLengthAtLeast{n: 1}"
 
 description:
@@ -24,7 +23,6 @@ description:
   computed: false
 
 config_yaml:
-  required: true
   sensitive: true
 
 resources:

@@ -85,6 +85,9 @@ func TestDeriveValidators_Propagation(t *testing.T) {
 	cfg := &Config{
 		API: &APIConfig{},
 	}
+	idx := newWriteShapeIndex()
+	idx.addPayload(protoWithRules(), protoWithRules(), false)
+	cfg.SetWriteShapeIndex(idx)
 	attrs, _, _, errs := Merge(protoWithRules(), cfg, "resource", nil)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errs: %v", errs)
@@ -94,7 +97,7 @@ func TestDeriveValidators_Propagation(t *testing.T) {
 		t.Fatal("must_have missing")
 	}
 	if !mh.Required {
-		t.Error("must_have should be Required from proto (buf.validate).required")
+		t.Error("must_have should be Required from the create payload's (buf.validate).required")
 	}
 	if mh.Optional {
 		t.Error("must_have should not be Optional when proto says required")
@@ -116,6 +119,9 @@ func TestDeriveValidators_DatasourceSkipsRequired(t *testing.T) {
 		ComputedDefault: true,
 		API:             &APIConfig{},
 	}
+	idx := newWriteShapeIndex()
+	idx.addPayload(protoWithRules(), protoWithRules(), false)
+	cfg.SetWriteShapeIndex(idx)
 	attrs, _, _, errs := Merge(protoWithRules(), cfg, "datasource", nil)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errs: %v", errs)

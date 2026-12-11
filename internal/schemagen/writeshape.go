@@ -45,6 +45,8 @@ type WriteShapeIndex struct {
 	// from a marked field above it.
 	behaviorCreate map[string]FieldBehavior
 	behaviorUpdate map[string]FieldBehavior
+	// requiredCreate holds the create paths a buf.validate rule requires.
+	requiredCreate map[string]bool
 }
 
 func newWriteShapeIndex() *WriteShapeIndex {
@@ -55,6 +57,7 @@ func newWriteShapeIndex() *WriteShapeIndex {
 		sharedUpdate:   map[string]bool{},
 		behaviorCreate: map[string]FieldBehavior{},
 		behaviorUpdate: map[string]FieldBehavior{},
+		requiredCreate: map[string]bool{},
 	}
 }
 
@@ -67,8 +70,11 @@ func (i *WriteShapeIndex) addPayload(read, payload *ProtoMessage, isUpdate bool)
 	} else {
 		i.hasCreate = true
 	}
-	walkPayload(payload, func(path string, _ *ProtoField, behavior FieldBehavior) {
+	walkPayload(payload, func(path string, f *ProtoField, behavior FieldBehavior) {
 		out[path] = true
+		if !isUpdate && f.ValidateRules.GetRequired() {
+			i.requiredCreate[path] = true
+		}
 		if behavior != 0 {
 			behaviors[path] = behavior
 		}
@@ -120,6 +126,16 @@ func (i *WriteShapeIndex) CreateBehavior(path string) FieldBehavior {
 		return 0
 	}
 	return i.behaviorCreate[path]
+}
+
+// CreateRequired reports whether the create payload demands a value at path:
+// a REQUIRED field_behavior or a buf.validate required rule on the payload
+// field. A path the payload also marks OUTPUT_ONLY is the server's to fill.
+func (i *WriteShapeIndex) CreateRequired(path string) bool {
+	if i == nil || i.behaviorCreate[path].Has(BehaviorOutputOnly) {
+		return false
+	}
+	return i.requiredCreate[path] || i.behaviorCreate[path].Has(BehaviorRequired)
 }
 
 // UpdateBehavior is CreateBehavior for the update payload.
@@ -441,9 +457,60 @@ func deriveServerOwnedLifecycle(attrs []SchemaAttr, fields map[string]FieldConfi
 	}
 }
 
-// statesLifecycle reports whether yaml decides the attribute's lifecycle. A
-// Required that mapProtoFields took from a buf.validate rule does not count:
-// the rule describes the read message.
+// deriveRequired marks every attribute the create payload demands a value for
+// as Required. It runs before the yaml is applied, so a yaml optional or
+// computed still wins. A yaml required that restates the payload fails
+// generation. An attribute the yaml creates or moves onto its payload path,
+// an extra or a child of an echo_unwrap list, is out of reach here and keeps
+// its yaml statement.
+func deriveRequired(attrs []SchemaAttr, fields map[string]FieldConfig, idx *WriteShapeIndex, mc *mergeCtx, parentPath string) {
+	for i := range attrs {
+		a := &attrs[i]
+		fc := entryFor(fields, a)
+		if !protoBacked(a, fc) {
+			continue
+		}
+		path := joinPath(parentPath, writeKey(a, fc))
+		if idx.CreateRequired(path) {
+			if fc != nil && fc.Required {
+				mc.errorf("yaml %s: required is redundant: the create payload requires %q and the attribute is generated Required without it; remove the key", path, path)
+			}
+			a.Required, a.Optional, a.Computed = true, false, false
+		}
+		deriveRequired(a.NestedAttrs, childFields(fc), idx, mc, path)
+	}
+}
+
+// reportLooserThanCreate reports every attribute the create payload demands a
+// value for that the schema leaves optional or computed. It reads the paths
+// after the yaml is applied, because echo_unwrap moves an attribute onto its
+// payload path only then. A computed extra that reads a required field back
+// under another name, such as an id taken from name, is not reported while
+// the field's own attribute sits beside it and is judged.
+func reportLooserThanCreate(attrs []SchemaAttr, fields map[string]FieldConfig, idx *WriteShapeIndex, mc *mergeCtx, parentPath string) {
+	own := map[string]bool{}
+	for i := range attrs {
+		if fc := entryFor(fields, &attrs[i]); protoBacked(&attrs[i], fc) && (fc == nil || !fc.Extra) {
+			own[writeKey(&attrs[i], fc)] = true
+		}
+	}
+	for i := range attrs {
+		a := &attrs[i]
+		fc := entryFor(fields, a)
+		if !protoBacked(a, fc) {
+			continue
+		}
+		key := writeKey(a, fc)
+		path := joinPath(parentPath, key)
+		mirror := fc != nil && fc.Extra && !a.Optional && own[key]
+		if idx.CreateRequired(path) && !a.Required && !mirror {
+			mc.diags.Infof("required", "%s %s: the create payload requires a value and the schema leaves the attribute optional or computed", mc.resourceLabel, path)
+		}
+		reportLooserThanCreate(a.NestedAttrs, childFields(fc), idx, mc, path)
+	}
+}
+
+// statesLifecycle reports whether yaml decides the attribute's lifecycle.
 func statesLifecycle(fc *FieldConfig) bool {
 	return fc != nil && (fc.Required || fc.ComputedOnly || fc.Optional != nil || fc.Computed != nil)
 }

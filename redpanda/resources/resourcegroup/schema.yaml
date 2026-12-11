@@ -3,8 +3,7 @@ api_schema: ResourceGroup
 tf_name: ResourceGroup
 version: 1
 
-name:
-  required: true
+name: {}
 
 # created_at / updated_at are auto-excluded by the generator's global
 # timestamp deny, so no explicit exclude entries are needed here.

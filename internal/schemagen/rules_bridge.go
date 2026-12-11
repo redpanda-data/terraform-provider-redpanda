@@ -26,9 +26,10 @@ import (
 // place. Asymmetric APIs (cluster: walks Cluster, creates via ClusterCreate)
 // carry their input rules only on the write shape, so the validator/
 // description derivations that run over the walked tree would miss them.
-// `required` never flows: on the read shape it would flip attrs Required and
-// trip the optional-override drift check for fields that are legitimately
-// server-populated after create.
+// `required` never flows: on the read shape it would trip the
+// optional-override drift check for fields that are legitimately
+// server-populated after create. Required itself is read from the create
+// payload (WriteShapeIndex.CreateRequired).
 func BridgeWriteShapeRules(walked *ProtoMessage, cfg *Config, schemaType string, lookup ProtoLookup) error {
 	if cfg == nil || cfg.API == nil || cfg.API.Create == nil || cfg.API.Create.Request == "" {
 		return nil

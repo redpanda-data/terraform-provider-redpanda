@@ -18,15 +18,12 @@ api:
     diff_mask: full
 
 name:
-  required: true
   plan_modifiers: [RequiresReplace]
 
 resource_group_id:
-  required: true
   plan_modifiers: [RequiresReplace]
 
 serverless_region:
-  required: true
   plan_modifiers: [RequiresReplace]
 
 private_link_id:

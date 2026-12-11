@@ -32,7 +32,6 @@ allow_deletion:
   default: false
 
 name:
-  required: true
   plan_modifiers: [RequiresReplace]
 
 shadow_redpanda_id:

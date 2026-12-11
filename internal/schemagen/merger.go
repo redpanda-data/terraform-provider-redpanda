@@ -63,11 +63,13 @@ func Merge(proto *ProtoMessage, cfg *Config, schemaType string, apiIndex *apides
 		diags:            cfg.Diagnostics(),
 	}
 	if !mc.isDatasource {
+		deriveRequired(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
 		deriveServerOwnedLifecycle(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "", UpdateContractIdentityProtoField(cfg))
 	}
 	applyFieldConfigs(&attrs, cfg.Fields, proto, "", mc)
 
 	if !mc.isDatasource {
+		reportLooserThanCreate(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
 		applyOneofArmLifecycle(attrs, cfg.Fields, cfg.WriteShapeIndex(), "")
 		checkOneofArmOverrides(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
 		warnWriteShapeDisagreements(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "", UpdateContractIdentityProtoField(cfg))
@@ -413,10 +415,6 @@ func mapProtoFields(msg *ProtoMessage, prefix string, opts mapOptions) []SchemaA
 			}
 		}
 
-		if opts.deriveValidators && f.ValidateRules != nil {
-			applyProtoValidatorDerivations(&attr, f, opts.computedDefault)
-		}
-
 		if f.Kind == "enum" && len(f.EnumValues) > 0 {
 			attr.EnumValues = append(attr.EnumValues, f.EnumValues...)
 		}
@@ -424,14 +422,6 @@ func mapProtoFields(msg *ProtoMessage, prefix string, opts mapOptions) []SchemaA
 		attrs = append(attrs, attr)
 	}
 	return attrs
-}
-
-func applyProtoValidatorDerivations(attr *SchemaAttr, f *ProtoField, computedDefault bool) {
-	if f.ValidateRules.GetRequired() && !computedDefault {
-		attr.Required = true
-		attr.Optional = false
-		attr.Computed = false
-	}
 }
 
 func joinDescription(base, suffix string) string {

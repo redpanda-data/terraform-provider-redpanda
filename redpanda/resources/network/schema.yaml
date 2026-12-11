@@ -15,7 +15,6 @@ api:
     diff_mask: sparse
 
 name:
-  required: true
   plan_modifiers: [RequiresReplace]
 
 cidr_block:
@@ -26,20 +25,16 @@ cidr_block:
   flatten_via: cidrBlockFromProto
 
 region:
-  required: true
   plan_modifiers: [RequiresReplace]
 
 cloud_provider:
-  required: true
   plan_modifiers: [RequiresReplace]
   validator: CloudProviders
 
 resource_group_id:
-  required: true
   plan_modifiers: [RequiresReplace]
 
 cluster_type:
-  required: true
   plan_modifiers: [RequiresReplace]
   validator: ClusterTypes
 
@@ -53,28 +48,20 @@ customer_managed_resources:
       optional: true
       fields:
         management_bucket:
-          required: true
           fields:
             arn:
-              required: true
               plan_modifiers: [RequiresReplace]
         dynamodb_table:
-          required: true
           fields:
             arn:
-              required: true
               plan_modifiers: [RequiresReplace]
         vpc:
-          required: true
           fields:
             arn:
-              required: true
               plan_modifiers: [RequiresReplace]
         private_subnets:
-          required: true
           fields:
             arns:
-              required: true
               plan_modifiers: [RequiresReplace]
         # Write-once on the control plane: settable on a network that has none,
         # never changed or cleared afterwards. The modifier in plan_modifiers.go
@@ -84,29 +71,24 @@ customer_managed_resources:
           computed: true
           plan_modifiers: [PublicSubnetsWriteOnce]
           fields:
-            arns:
-              required: true
+            arns: {}
     gcp:
       optional: true
       computed: false
       fields:
         network_name:
-          required: true
           plan_modifiers: [RequiresReplace]
           validator:
             - GCPResourceName
             - "LengthAtMost{n: 62}"
         network_project_id:
-          required: true
           plan_modifiers: [RequiresReplace]
           validator:
             - GCPResourceName
             - "LengthAtMost{n: 30}"
         management_bucket:
-          required: true
           fields:
             name:
-              required: true
               plan_modifiers: [RequiresReplace]
 
     azure:
@@ -114,13 +96,10 @@ customer_managed_resources:
       computed: false
       fields:
         management_bucket:
-          required: true
           fields:
             storage_account_name:
-              required: true
               plan_modifiers: [RequiresReplace]
             storage_container_name:
-              required: true
               plan_modifiers: [RequiresReplace]
             # The public read mapper always reports this block, with an empty
             # name when create omitted it, so it cannot be optional.
@@ -128,106 +107,72 @@ customer_managed_resources:
               required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
         vnet:
-          required: true
           fields:
             name:
-              required: true
               plan_modifiers: [RequiresReplace]
             resource_group:
-              required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
         subnets:
-          required: true
           fields:
             rp_agent:
-              required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
             rp_0_pods:
-              required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
             rp_0_vnet:
-              required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
             rp_1_pods:
-              required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
             rp_1_vnet:
-              required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
             rp_2_pods:
-              required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
             rp_2_vnet:
-              required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
             rp_connect_pods:
-              required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
             rp_connect_vnet:
-              required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
             sys_pods:
-              required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
             sys_vnet:
-              required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
             rp_egress_vnet:
-              required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
             kafka_connect_pods:
-              required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
             kafka_connect_vnet:
-              required: true
               fields:
                 name:
-                  required: true
                   plan_modifiers: [RequiresReplace]
 
 # Response-only fields (present on Network but not NetworkCreate). The
@@ -245,7 +190,6 @@ egress_spec:
       plan_modifiers: [RequiresReplace]
       fields:
         transit_gateway_id:
-          required: true
           validator: TransitGatewayID
     gcp:
       optional: true
@@ -253,12 +197,10 @@ egress_spec:
       plan_modifiers: [RequiresReplace]
       fields:
         hub_vpc_project:
-          required: true
           validator:
             - GCPResourceName
             - "LengthAtMost{n: 30}"
         hub_vpc_name:
-          required: true
           validator:
             - GCPResourceName
             - "LengthAtMost{n: 63}"
@@ -267,10 +209,8 @@ egress_spec:
       computed: false
       plan_modifiers: [RequiresReplace]
       fields:
-        hub_vnet_id:
-          required: true
+        hub_vnet_id: {}
         firewall_private_ip:
-          required: true
           validator: IPAddress
 # Swapped in place through UpdateNetwork, never a replacement. The control
 # plane refuses adding or removing an access on an existing network, and
