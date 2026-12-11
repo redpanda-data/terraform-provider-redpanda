@@ -168,10 +168,10 @@ func applyAPIDescriptions(attrs []SchemaAttr, rootSchema string, writeRoots []st
 
 // lookupAPIDescription resolves a field description read-shape-primary,
 // write-shape-fallback: it tries "<primary>.<readPath>" first, then each
-// write root "<root>.<writeKey>" in order. writeKey lets write-only input
+// write root "<root>.<writePath>" in order. writePath lets write-only input
 // fields (expand_proto_name) key off their write-shape name when it differs
 // from the read path.
-func lookupAPIDescription(idx *apidesc.Index, primary string, writeRoots []string, readPath, writeKey string) (string, bool) {
+func lookupAPIDescription(idx *apidesc.Index, primary string, writeRoots []string, readPath, writePath string) (string, bool) {
 	if idx == nil || primary == "" {
 		return "", false
 	}
@@ -179,7 +179,7 @@ func lookupAPIDescription(idx *apidesc.Index, primary string, writeRoots []strin
 		return desc, true
 	}
 	for _, root := range writeRoots {
-		if desc, ok := idx.Lookup(root + "." + writeKey); ok {
+		if desc, ok := idx.Lookup(root + "." + writePath); ok {
 			return desc, true
 		}
 	}
@@ -258,13 +258,13 @@ func applyFieldConfigs(attrs *[]SchemaAttr, fields map[string]FieldConfig, proto
 			if synth.Description == "" {
 				// Precedence: scoped (provider-behavior) > apidesc (read root,
 				// then write fallbacks) > mechanical humanize.
-				writeKey := path
+				descKey := path
 				if fc.ExpandProtoName != "" {
-					writeKey = fc.ExpandProtoName
+					descKey = fc.ExpandProtoName
 				}
 				if desc, ok := scopedDescriptions[mc.resourceLabel+"."+path]; ok {
 					synth.Description = desc
-				} else if desc, ok := lookupAPIDescription(mc.apiIndex, mc.apiPrimary, mc.apiWriteSchemas, path, writeKey); ok {
+				} else if desc, ok := lookupAPIDescription(mc.apiIndex, mc.apiPrimary, mc.apiWriteSchemas, path, descKey); ok {
 					synth.Description = desc
 				} else {
 					synth.Description = curatedDescription(mc.resourceLabel, path, name, synth.AttrType)
@@ -282,6 +282,10 @@ func applyFieldConfigs(attrs *[]SchemaAttr, fields map[string]FieldConfig, proto
 			}
 			*attrs = append(*attrs, synth)
 			continue
+		}
+
+		if fc.FromProto != "" && !fc.Synthetic && protoHasField(protoCtx, name) {
+			mc.errorf("yaml %s: from_proto on a proto-backed field — it names the proto field behind an extra attribute; use expand_proto_name when the write shape names this field differently", path)
 		}
 
 		if fc.Synthetic {

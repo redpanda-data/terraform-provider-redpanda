@@ -1322,17 +1322,7 @@ func planExpander(kind string, rpc *RPCConfig, attrs []SchemaAttr, cfg *Config, 
 			continue
 		}
 
-		protoName := a.ProtoName
-		if protoName == "" {
-			protoName = a.Name
-		}
-		if fc != nil && fc.FromProto != "" {
-			protoName = fc.FromProto
-		}
-		if fc != nil && fc.ExpandProtoName != "" {
-			protoName = fc.ExpandProtoName
-		}
-		pf, ok := payloadProtoByName[protoName]
+		pf, ok := payloadProtoByName[writeKey(a, fc)]
 		if !ok {
 			continue
 		}
@@ -1468,7 +1458,7 @@ func planPerRPCNestedConversions(
 		nestedProtoByName[pf.Nested.Fields[i].Name] = &pf.Nested.Fields[i]
 	}
 	var nestedFc map[string]FieldConfig
-	if fc := configForField(cfg, a.Name); fc != nil {
+	if fc := configForAttr(cfg, a); fc != nil {
 		nestedFc = fc.Fields
 	}
 	var conversions []FieldConversion
@@ -1699,24 +1689,11 @@ func scalarProtoGoType(kind string) (string, error) {
 	}
 }
 
-func configForField(cfg *Config, name string) *FieldConfig {
-	if cfg == nil || cfg.Fields == nil {
+func configForAttr(cfg *Config, a *SchemaAttr) *FieldConfig {
+	if cfg == nil {
 		return nil
 	}
-	if fc, ok := cfg.Fields[name]; ok {
-		return &fc
-	}
-	return nil
-}
-
-func configForAttr(cfg *Config, a *SchemaAttr) *FieldConfig {
-	if fc := configForField(cfg, a.Name); fc != nil {
-		return fc
-	}
-	if a.ProtoName != "" && a.ProtoName != a.Name {
-		return configForField(cfg, a.ProtoName)
-	}
-	return nil
+	return entryFor(cfg.Fields, a)
 }
 
 func lookupProtoName(a *SchemaAttr) string {
@@ -1902,11 +1879,11 @@ func planNestedPreserveBlocks(attrs []SchemaAttr, cfg *Config, nestedPrefix stri
 		var subBlocks []NestedPreserveSubBlock
 		for j := range a.NestedAttrs {
 			inner := &a.NestedAttrs[j]
-			innerFC, ok := containerFC.Fields[inner.Name]
-			if !ok {
+			innerFC := entryFor(containerFC.Fields, inner)
+			if innerFC == nil {
 				continue
 			}
-			if nestedPreserveEligible(&innerFC) {
+			if nestedPreserveEligible(innerFC) {
 				children = append(children, NestedPreserveChild{
 					GoName: pathToPascal(inner.Name),
 				})
@@ -1921,11 +1898,11 @@ func planNestedPreserveBlocks(attrs []SchemaAttr, cfg *Config, nestedPrefix stri
 			var subSubBlocks []NestedPreserveSubSubBlock
 			for k := range inner.NestedAttrs {
 				leaf := &inner.NestedAttrs[k]
-				leafFC, ok2 := innerFC.Fields[leaf.Name]
-				if !ok2 {
+				leafFC := entryFor(innerFC.Fields, leaf)
+				if leafFC == nil {
 					continue
 				}
-				if nestedPreserveEligible(&leafFC) {
+				if nestedPreserveEligible(leafFC) {
 					subChildren = append(subChildren, NestedPreserveChild{
 						GoName: pathToPascal(leaf.Name),
 					})
@@ -1938,8 +1915,7 @@ func planNestedPreserveBlocks(attrs []SchemaAttr, cfg *Config, nestedPrefix stri
 				var subSubChildren []NestedPreserveChild
 				for l := range leaf.NestedAttrs {
 					grandLeaf := &leaf.NestedAttrs[l]
-					grandLeafFC, ok3 := leafFC.Fields[grandLeaf.Name]
-					if !ok3 || !nestedPreserveEligible(&grandLeafFC) {
+					if !nestedPreserveEligible(entryFor(leafFC.Fields, grandLeaf)) {
 						continue
 					}
 					subSubChildren = append(subSubChildren, NestedPreserveChild{

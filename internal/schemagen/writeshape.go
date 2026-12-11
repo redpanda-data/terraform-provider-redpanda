@@ -310,23 +310,13 @@ func resolvePayloadMessage(rpc *RPCConfig, lookup ProtoLookup) *ProtoMessage {
 func applyOneofArmLifecycle(attrs []SchemaAttr, fields map[string]FieldConfig, idx *WriteShapeIndex, parentPath string) {
 	for i := range attrs {
 		a := &attrs[i]
-		fc := fieldConfigFor(fields, a.Name)
-		path := joinPath(parentPath, protoKey(a, fc))
-		if a.IsOneofArm && a.Optional && attrHasSettableLeaf(a, path, idx) {
+		fc := entryFor(fields, a)
+		path := joinPath(parentPath, writeKey(a, fc))
+		if a.IsOneofArm && a.Optional && attrHasSettableLeaf(a, fc, path, idx) {
 			a.Computed = false
 		}
 		applyOneofArmLifecycle(a.NestedAttrs, childFields(fc), idx, path)
 	}
-}
-
-func fieldConfigFor(fields map[string]FieldConfig, name string) *FieldConfig {
-	if fields == nil {
-		return nil
-	}
-	if fc, ok := fields[name]; ok {
-		return &fc
-	}
-	return nil
 }
 
 func childFields(fc *FieldConfig) map[string]FieldConfig {
@@ -348,14 +338,14 @@ func childFields(fc *FieldConfig) map[string]FieldConfig {
 func checkOneofArmOverrides(attrs []SchemaAttr, fields map[string]FieldConfig, idx *WriteShapeIndex, mc *mergeCtx, parentPath string) {
 	for i := range attrs {
 		a := &attrs[i]
-		fc := fieldConfigFor(fields, a.Name)
-		path := joinPath(parentPath, protoKey(a, fc))
+		fc := entryFor(fields, a)
+		path := joinPath(parentPath, writeKey(a, fc))
 		// a.Optional mirrors applyOneofArmLifecycle's own condition: it only
 		// clears Computed from arms the user selects, so only those can end up
 		// with an orphaned pin. A read-only arm keeps its anchor legitimately,
 		// even when its own path appears on a write payload, as an empty
 		// presence-only arm always does.
-		if a.IsOneofArm && a.Optional && fc != nil && attrHasSettableLeaf(a, path, idx) {
+		if a.IsOneofArm && a.Optional && fc != nil && attrHasSettableLeaf(a, fc, path, idx) {
 			if fc.Computed != nil && *fc.Computed {
 				mc.diags.Warnf("oneof", "%s.%s: computed: true on a selectable arm — UseStateForUnknown will anchor it, and switching arms then fails with \"inconsistent result after apply\"; drop the override",
 					mc.resourceLabel, path)
@@ -394,11 +384,11 @@ func statePinModifier(names []string) string {
 func deriveServerOwnedLifecycle(attrs []SchemaAttr, fields map[string]FieldConfig, idx *WriteShapeIndex, mc *mergeCtx, parentPath, identity string) {
 	for i := range attrs {
 		a := &attrs[i]
-		fc := fieldConfigFor(fields, a.Name)
+		fc := entryFor(fields, a)
 		if !protoBacked(a, fc) {
 			continue
 		}
-		path := joinPath(parentPath, protoKey(a, fc))
+		path := joinPath(parentPath, writeKey(a, fc))
 		addressOnly := parentPath == "" && path == identity && idx.HasCreate() && !idx.create[path]
 		if idx.ServerOwned(path) || addressOnly {
 			if fc != nil && fc.ComputedOnly {
@@ -430,12 +420,12 @@ func statesLifecycle(fc *FieldConfig) bool {
 func warnWriteShapeDisagreements(attrs []SchemaAttr, fields map[string]FieldConfig, idx *WriteShapeIndex, mc *mergeCtx, parentPath, identity string) {
 	for i := range attrs {
 		a := &attrs[i]
-		fc := fieldConfigFor(fields, a.Name)
+		fc := entryFor(fields, a)
 		if !protoBacked(a, fc) {
 			continue
 		}
-		path := joinPath(parentPath, protoKey(a, fc))
-		if parentPath == "" && protoKey(a, fc) == identity {
+		path := joinPath(parentPath, writeKey(a, fc))
+		if parentPath == "" && writeKey(a, fc) == identity {
 			continue
 		}
 		if fc != nil && fc.UpdatableOutOfBand {
@@ -458,13 +448,14 @@ func warnWriteShapeDisagreements(attrs []SchemaAttr, fields map[string]FieldConf
 
 // attrHasSettableLeaf reports whether an attribute carries any writable value:
 // a leaf by its own path, an object by any descendant leaf.
-func attrHasSettableLeaf(a *SchemaAttr, path string, idx *WriteShapeIndex) bool {
+func attrHasSettableLeaf(a *SchemaAttr, fc *FieldConfig, path string, idx *WriteShapeIndex) bool {
 	if len(a.NestedAttrs) == 0 {
 		return idx.Settable(path) && !idx.OutputOnly(path)
 	}
 	for i := range a.NestedAttrs {
 		child := &a.NestedAttrs[i]
-		if attrHasSettableLeaf(child, joinPath(path, protoKey(child, nil)), idx) {
+		childFC := entryFor(childFields(fc), child)
+		if attrHasSettableLeaf(child, childFC, joinPath(path, writeKey(child, childFC)), idx) {
 			return true
 		}
 	}
@@ -479,25 +470,6 @@ func protoBacked(a *SchemaAttr, fc *FieldConfig) bool {
 		return true
 	}
 	return fc != nil && (fc.FromProto != "" || fc.ExpandProtoName != "")
-}
-
-// protoKey resolves the write-shape name for an attribute. The index is keyed
-// by proto names; yaml can rename an attribute or back a synthetic one with
-// from_proto / expand_proto_name. Mirrors deriveMaskContractRequiresReplace.
-func protoKey(a *SchemaAttr, fc *FieldConfig) string {
-	key := a.ProtoName
-	if fc != nil {
-		if key == "" {
-			key = fc.FromProto
-		}
-		if fc.ExpandProtoName != "" {
-			key = fc.ExpandProtoName
-		}
-	}
-	if key == "" {
-		key = a.Name
-	}
-	return key
 }
 
 // collectWritePaths records every dotted path reachable on msg. seen is
@@ -535,11 +507,11 @@ func collectWritePaths(msg *ProtoMessage, prefix string, out, seen map[string]bo
 func warnNestedRequiresReplace(attrs []SchemaAttr, fields map[string]FieldConfig, idx *WriteShapeIndex, mc *mergeCtx, parentPath string) {
 	for i := range attrs {
 		a := &attrs[i]
-		fc := fieldConfigFor(fields, a.Name)
+		fc := entryFor(fields, a)
 		if !protoBacked(a, fc) {
 			continue
 		}
-		path := joinPath(parentPath, protoKey(a, fc))
+		path := joinPath(parentPath, writeKey(a, fc))
 		// Leaves only: the update mask is applied per leaf, and a container whose
 		// leaves are each covered needs no marker of its own.
 		if parentPath != "" && len(a.NestedAttrs) == 0 && (a.Optional || a.Required) && idx.UpdatableAuthoritative(path) &&
