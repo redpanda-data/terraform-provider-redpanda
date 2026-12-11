@@ -76,7 +76,7 @@ Proto-presence fields with server-populated defaults are `optional+computed+UseS
 
 ### Sensitive / output formatting
 
-- `sensitive: true` — marks attribute sensitive in TF state output (e.g. `serviceaccount.client_secret`)
+- `sensitive: true` — marks attribute sensitive in TF state output (e.g. `serviceaccount.client_secret`). Not stated on a leaf the write payload marks `INPUT_ONLY`: the generator derives it there and fails on the restatement. Generation fails on a secret-named or `write_only` leaf without it, computed and datasource leaves included; see the secrets rules in `internal/schemagen/CLAUDE.md`
 - `description: "..."` — inline override for the apidescriptions.yaml description. Use only for gaps; apidesc is the default source. The classifier detects redundant overrides.
 
 ## Deprecation / canonical-alias pattern
