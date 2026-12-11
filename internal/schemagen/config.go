@@ -63,6 +63,7 @@ type Config struct {
 	writeShape *WriteShapeIndex
 
 	diagnostics *Diagnostics
+	secrets     *SecretsPolicy
 }
 
 // SetWriteShapeIndex attaches the create/update path index; cmd/schemagen

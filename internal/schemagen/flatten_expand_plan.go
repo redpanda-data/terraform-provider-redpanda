@@ -499,6 +499,11 @@ func PlanFlattenExpand(
 	if err := planNestedPreserveBlocks(attrs, cfg, ifacePrefix, &data); err != nil {
 		return ConversionData{}, err
 	}
+	if schemaType != SchemaTypeDatasource {
+		if err := checkSecretCarryOver(attrs, cfg, &data); err != nil {
+			return ConversionData{}, err
+		}
+	}
 
 	nestedSeen := map[string]bool{}
 	data.ExternalProtoImports = map[string]string{}
@@ -1883,7 +1888,8 @@ func planNestedPreserveBlocks(attrs []SchemaAttr, cfg *Config, nestedPrefix stri
 			if innerFC == nil {
 				continue
 			}
-			if nestedPreserveEligible(innerFC) {
+			if nestedPreserveEligible(inner, innerFC) {
+				data.preservedPaths = append(data.preservedPaths, a.Name+"."+inner.Name)
 				children = append(children, NestedPreserveChild{
 					GoName: pathToPascal(inner.Name),
 				})
@@ -1902,7 +1908,8 @@ func planNestedPreserveBlocks(attrs []SchemaAttr, cfg *Config, nestedPrefix stri
 				if leafFC == nil {
 					continue
 				}
-				if nestedPreserveEligible(leafFC) {
+				if nestedPreserveEligible(leaf, leafFC) {
+					data.preservedPaths = append(data.preservedPaths, a.Name+"."+inner.Name+"."+leaf.Name)
 					subChildren = append(subChildren, NestedPreserveChild{
 						GoName: pathToPascal(leaf.Name),
 					})
@@ -1915,9 +1922,10 @@ func planNestedPreserveBlocks(attrs []SchemaAttr, cfg *Config, nestedPrefix stri
 				var subSubChildren []NestedPreserveChild
 				for l := range leaf.NestedAttrs {
 					grandLeaf := &leaf.NestedAttrs[l]
-					if !nestedPreserveEligible(entryFor(leafFC.Fields, grandLeaf)) {
+					if !nestedPreserveEligible(grandLeaf, entryFor(leafFC.Fields, grandLeaf)) {
 						continue
 					}
+					data.preservedPaths = append(data.preservedPaths, a.Name+"."+inner.Name+"."+leaf.Name+"."+grandLeaf.Name)
 					subSubChildren = append(subSubChildren, NestedPreserveChild{
 						GoName: pathToPascal(grandLeaf.Name),
 					})
@@ -1963,15 +1971,9 @@ func planNestedPreserveBlocks(attrs []SchemaAttr, cfg *Config, nestedPrefix stri
 	return nil
 }
 
-func nestedPreserveEligible(fc *FieldConfig) bool {
-	if fc == nil {
-		return false
-	}
-	if fc.WriteOnly || fc.Sensitive {
+func nestedPreserveEligible(a *SchemaAttr, fc *FieldConfig) bool {
+	if a.Sensitive || a.WriteOnly {
 		return true
 	}
-	if fc.Extra {
-		return true
-	}
-	return false
+	return fc != nil && fc.Extra
 }

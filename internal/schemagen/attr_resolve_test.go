@@ -140,12 +140,12 @@ func renamedContainerFixture(child FieldConfig) (*ProtoMessage, *Config) {
 	proto := &ProtoMessage{Name: "Thing", Fields: []ProtoField{{
 		Name: "cloudprovider", Kind: KindMessage, Cardinality: "singular",
 		Nested: &ProtoMessage{Name: "Provider", Fields: []ProtoField{
-			{Name: "token", Kind: KindString, Cardinality: "singular"},
+			{Name: "value", Kind: KindString, Cardinality: "singular"},
 		}},
 	}}}
 	yes := true
 	cfg := &Config{Fields: map[string]FieldConfig{
-		"cloudprovider": {Rename: "cloud_provider", Optional: &yes, Fields: map[string]FieldConfig{"token": child}},
+		"cloudprovider": {Rename: "cloud_provider", Optional: &yes, Fields: map[string]FieldConfig{"value": child}},
 	}}
 	return proto, cfg
 }
@@ -173,7 +173,7 @@ func TestPlanNestedPreserveBlocks_RenamedContainer(t *testing.T) {
 	proto, cfg := renamedContainerFixture(FieldConfig{Sensitive: true})
 	attrs := []SchemaAttr{{
 		Name: "cloud_provider", ProtoName: "cloudprovider", AttrType: AttrTypeSingleNested,
-		NestedAttrs: []SchemaAttr{{Name: "token", ProtoName: "token", AttrType: AttrTypeString}},
+		NestedAttrs: []SchemaAttr{{Name: "value", ProtoName: "value", AttrType: AttrTypeString, Sensitive: true}},
 	}}
 	_ = proto
 	var data ConversionData
@@ -181,6 +181,6 @@ func TestPlanNestedPreserveBlocks_RenamedContainer(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(data.NestedPreserveBlocks) != 1 {
-		t.Fatalf("want one carry-over block for cloud_provider.token, got %d", len(data.NestedPreserveBlocks))
+		t.Fatalf("want one carry-over block for cloud_provider.value, got %d", len(data.NestedPreserveBlocks))
 	}
 }

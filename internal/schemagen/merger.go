@@ -72,7 +72,9 @@ func Merge(proto *ProtoMessage, cfg *Config, schemaType string, apiIndex *apides
 		checkOneofArmOverrides(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
 		warnWriteShapeDisagreements(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "", UpdateContractIdentityProtoField(cfg))
 		warnNestedRequiresReplace(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
+		deriveSensitive(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
 	}
+	checkSecrets(attrs, cfg.Fields, cfg.SecretsPolicy(), mc, "", "")
 
 	if contract := cfg.MaskContract(); contract != nil && !mc.isDatasource {
 		deriveMaskContractRequiresReplace(attrs, cfg.Fields, contract, mc)
