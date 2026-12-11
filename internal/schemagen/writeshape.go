@@ -612,6 +612,28 @@ func deriveNestedRequiresReplace(attrs []SchemaAttr, fields map[string]FieldConf
 	}
 }
 
+// reportImmutableOnUpdate reports every user-settable leaf the update payload
+// carries and marks IMMUTABLE while no plan modifier guards a change. The API
+// accepts the first value in place and rejects a later one, so a plain
+// RequiresReplace would be wrong and nothing is derived.
+func reportImmutableOnUpdate(attrs []SchemaAttr, fields map[string]FieldConfig, idx *WriteShapeIndex, mc *mergeCtx, parentPath string) {
+	for i := range attrs {
+		a := &attrs[i]
+		fc := entryFor(fields, a)
+		if !protoBacked(a, fc) {
+			continue
+		}
+		path := joinPath(parentPath, writeKey(a, fc))
+		if len(a.NestedAttrs) == 0 && (a.Optional || a.Required) && idx.Updatable(path) &&
+			idx.UpdateBehavior(path).Has(BehaviorImmutable) &&
+			!hasRequiresReplace(a.PlanModifierNames) && !statesOwnModifier(a.PlanModifierNames) {
+			mc.diags.Infof("immutable", "%s.%s: the update payload carries the field as IMMUTABLE and no plan modifier guards a change",
+				mc.resourceLabel, path)
+		}
+		reportImmutableOnUpdate(a.NestedAttrs, childFields(fc), idx, mc, path)
+	}
+}
+
 // statesOwnModifier reports a modifier other than the plain marker and the
 // state pins, which only fill an unknown and leave replacement to the marker.
 func statesOwnModifier(names []string) bool {
