@@ -16,6 +16,7 @@ package schemagen
 
 import (
 	"fmt"
+	"strings"
 
 	bufvalidate "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 )
@@ -84,10 +85,9 @@ type ProtoField struct {
 
 	ValidateRules *bufvalidate.FieldRules
 
-	// OutputOnly reports google.api.field_behavior = OUTPUT_ONLY. It is the
-	// only field_behavior value read; see WriteShapeIndex.OutputOnly for where
-	// it carries meaning.
-	OutputOnly bool
+	// Behavior holds the google.api.field_behavior values on the field. See
+	// WriteShapeIndex for which message's markings carry meaning.
+	Behavior FieldBehavior
 }
 
 // ProtoMessage represents a parsed protobuf message.
@@ -318,4 +318,41 @@ func NullExpr(a *SchemaAttr, opts NullExprOptions) (string, error) {
 	default:
 		return "", fmt.Errorf("schemagen: unsupported AttrType %q for NullExpr (field %q)", a.AttrType, a.Name)
 	}
+}
+
+// FieldBehavior is the set of google.api.field_behavior values on a field.
+// OPTIONAL is not kept: it states the default.
+type FieldBehavior uint8
+
+// The values mirror google.api.FieldBehavior.
+const (
+	BehaviorRequired FieldBehavior = 1 << iota
+	BehaviorOutputOnly
+	BehaviorInputOnly
+	BehaviorImmutable
+)
+
+// behaviorsInherited are the markings that describe how a whole value
+// travels, so they hold for every field below a marked message. REQUIRED
+// describes one field's presence and stops there.
+const behaviorsInherited = BehaviorOutputOnly | BehaviorInputOnly | BehaviorImmutable
+
+// Has reports whether any value in v is set.
+func (b FieldBehavior) Has(v FieldBehavior) bool { return b&v != 0 }
+
+// String names the set values for a diagnostic.
+func (b FieldBehavior) String() string {
+	var names []string
+	for _, n := range []struct {
+		v    FieldBehavior
+		name string
+	}{{BehaviorRequired, "REQUIRED"}, {BehaviorOutputOnly, "OUTPUT_ONLY"}, {BehaviorInputOnly, "INPUT_ONLY"}, {BehaviorImmutable, "IMMUTABLE"}} {
+		if b.Has(n.v) {
+			names = append(names, n.name)
+		}
+	}
+	if len(names) == 0 {
+		return "none"
+	}
+	return strings.Join(names, "|")
 }

@@ -717,7 +717,7 @@ func TestCollectWritePaths_RecursesAndBreaksCycles(t *testing.T) {
 	}}
 
 	out := map[string]bool{}
-	collectWritePaths(msg, "", out, map[string]bool{}, 0)
+	payloadPaths(msg, out)
 
 	for _, want := range []string{"cloud_storage", "cloud_storage.skip_destroy", "cloud_storage.aws", "root", "root.label", "root.child"} {
 		if !out[want] {

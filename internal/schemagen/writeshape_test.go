@@ -47,7 +47,7 @@ func TestWriteShapeIndex_Authoritative(t *testing.T) {
 	}}
 
 	idx := &WriteShapeIndex{create: map[string]bool{}, update: map[string]bool{}, sharedCreate: map[string]bool{}, sharedUpdate: map[string]bool{}, hasCreate: true}
-	collectWritePaths(write, "", idx.create, map[string]bool{}, 0)
+	payloadPaths(write, idx.create)
 	markSharedSubtrees(read, write, "", idx.sharedCreate, map[string]bool{}, 0)
 
 	if idx.SettableAuthoritative("client_options.client_id") {
@@ -87,9 +87,9 @@ func TestWriteShapeIndex_AuthoritySplitPerShape(t *testing.T) {
 		sharedCreate: map[string]bool{}, sharedUpdate: map[string]bool{},
 		hasCreate: true,
 	}
-	collectWritePaths(create, "", idx.create, map[string]bool{}, 0)
+	payloadPaths(create, idx.create)
 	markSharedSubtrees(read, create, "", idx.sharedCreate, map[string]bool{}, 0)
-	collectWritePaths(update, "", idx.update, map[string]bool{}, 0)
+	payloadPaths(update, idx.update)
 	markSharedSubtrees(read, update, "", idx.sharedUpdate, map[string]bool{}, 0)
 	idx.hasUpdate = true
 
@@ -216,7 +216,7 @@ func fillLifecycle(msg *ProtoMessage, fields map[string]FieldConfig, idx *WriteS
 func engineFixture() (read, create, update *ProtoMessage) {
 	engine := &ProtoMessage{Name: "Engine", GoName: "Engine", Fields: []ProtoField{
 		{Name: "replicas", Kind: KindInt32, Cardinality: "singular"},
-		{Name: "url", Kind: KindString, Cardinality: "singular", OutputOnly: true},
+		{Name: "url", Kind: KindString, Cardinality: "singular", Behavior: BehaviorOutputOnly},
 	}}
 	status := &ProtoMessage{Name: "Status", GoName: "Status", Fields: []ProtoField{
 		{Name: "phase", Kind: KindString, Cardinality: "singular"},
@@ -227,11 +227,11 @@ func engineFixture() (read, create, update *ProtoMessage) {
 	read = &ProtoMessage{Name: "Thing", GoName: "Thing", Fields: []ProtoField{
 		{Name: "engine", Kind: KindMessage, Cardinality: "singular", Nested: engine},
 		{Name: "status", Kind: KindMessage, Cardinality: "singular", Nested: status},
-		{Name: "proxy", Kind: KindMessage, Cardinality: "singular", Nested: proxy, OutputOnly: true},
+		{Name: "proxy", Kind: KindMessage, Cardinality: "singular", Nested: proxy, Behavior: BehaviorOutputOnly},
 	}}
 	create = &ProtoMessage{Name: "ThingCreate", GoName: "ThingCreate", Fields: []ProtoField{
 		{Name: "engine", Kind: KindMessage, Cardinality: "singular", Nested: engine},
-		{Name: "status", Kind: KindMessage, Cardinality: "singular", Nested: status, OutputOnly: true},
+		{Name: "status", Kind: KindMessage, Cardinality: "singular", Nested: status, Behavior: BehaviorOutputOnly},
 		{Name: "proxy", Kind: KindMessage, Cardinality: "singular", Nested: proxy},
 	}}
 	update = &ProtoMessage{Name: "ThingUpdate", GoName: "ThingUpdate", Fields: []ProtoField{
@@ -282,7 +282,7 @@ func TestWriteShapeIndex_OutputOnlyNeedsEveryCarryingPayload(t *testing.T) {
 		{Name: "tier", Kind: KindString, Cardinality: "singular"},
 	}}
 	create := &ProtoMessage{Name: "ThingCreate", GoName: "ThingCreate", Fields: []ProtoField{
-		{Name: "tier", Kind: KindString, Cardinality: "singular", OutputOnly: true},
+		{Name: "tier", Kind: KindString, Cardinality: "singular", Behavior: BehaviorOutputOnly},
 	}}
 	update := &ProtoMessage{Name: "ThingUpdate", GoName: "ThingUpdate", Fields: []ProtoField{
 		{Name: "tier", Kind: KindString, Cardinality: "singular"},
@@ -418,7 +418,7 @@ func TestWriteShapeIndex_OutputOnlyOnUpdateIsNotUpdatable(t *testing.T) {
 		{Name: "name", Kind: KindString, Cardinality: "singular"},
 	}}
 	update := &ProtoMessage{Name: "ThingUpdate", GoName: "ThingUpdate", Fields: []ProtoField{
-		{Name: "tier", Kind: KindString, Cardinality: "singular", OutputOnly: true},
+		{Name: "tier", Kind: KindString, Cardinality: "singular", Behavior: BehaviorOutputOnly},
 		{Name: "name", Kind: KindString, Cardinality: "singular"},
 	}}
 	idx := newWriteShapeIndex()
@@ -443,7 +443,7 @@ func TestWriteShapeIndex_OutputOnlyOnUpdateIsNotUpdatable(t *testing.T) {
 // the server, so it keeps Computed like an arm with no payload leaf.
 func TestMerge_OneofArmOfOutputOnlyLeavesKeepsComputed(t *testing.T) {
 	arm := &ProtoMessage{Name: "Arm", GoName: "Arm", Fields: []ProtoField{
-		{Name: "arn", Kind: KindString, Cardinality: "singular", OutputOnly: true},
+		{Name: "arn", Kind: KindString, Cardinality: "singular", Behavior: BehaviorOutputOnly},
 	}}
 	read := &ProtoMessage{Name: "Thing", GoName: "Thing", Fields: []ProtoField{
 		{Name: "reported", Kind: KindMessage, Cardinality: "singular", OneofName: "kind", Nested: arm},
@@ -472,7 +472,7 @@ func TestMerge_MarkedPayloadFieldIsDerivedQuietly(t *testing.T) {
 		{Name: "state", Kind: KindString, Cardinality: "singular"},
 	}}
 	create := &ProtoMessage{Name: "ThingCreate", GoName: "ThingCreate", Fields: []ProtoField{
-		{Name: "state", Kind: KindString, Cardinality: "singular", OutputOnly: true},
+		{Name: "state", Kind: KindString, Cardinality: "singular", Behavior: BehaviorOutputOnly},
 	}}
 	idx := newWriteShapeIndex()
 	idx.addPayload(read, create, false)

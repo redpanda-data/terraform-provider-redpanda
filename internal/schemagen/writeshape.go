@@ -40,64 +40,94 @@ type WriteShapeIndex struct {
 	// one, "absent from that shape" means unknown, not server-owned.
 	hasCreate bool
 	hasUpdate bool
-	// outputOnlyCreate/outputOnlyUpdate hold payload paths at or below a field
-	// that payload's own message marks OUTPUT_ONLY.
-	outputOnlyCreate map[string]bool
-	outputOnlyUpdate map[string]bool
+	// behaviorCreate/behaviorUpdate hold, per payload path, the field_behavior
+	// values that payload's own message states on the field or passes down
+	// from a marked field above it.
+	behaviorCreate map[string]FieldBehavior
+	behaviorUpdate map[string]FieldBehavior
 }
 
 func newWriteShapeIndex() *WriteShapeIndex {
 	return &WriteShapeIndex{
-		create:           map[string]bool{},
-		update:           map[string]bool{},
-		sharedCreate:     map[string]bool{},
-		sharedUpdate:     map[string]bool{},
-		outputOnlyCreate: map[string]bool{},
-		outputOnlyUpdate: map[string]bool{},
+		create:         map[string]bool{},
+		update:         map[string]bool{},
+		sharedCreate:   map[string]bool{},
+		sharedUpdate:   map[string]bool{},
+		behaviorCreate: map[string]FieldBehavior{},
+		behaviorUpdate: map[string]FieldBehavior{},
 	}
 }
 
 // addPayload indexes one resolved write payload against the read shape.
 func (i *WriteShapeIndex) addPayload(read, payload *ProtoMessage, isUpdate bool) {
-	out, shared, marked := i.create, i.sharedCreate, i.outputOnlyCreate
+	out, shared, behaviors := i.create, i.sharedCreate, i.behaviorCreate
 	if isUpdate {
-		out, shared, marked = i.update, i.sharedUpdate, i.outputOnlyUpdate
+		out, shared, behaviors = i.update, i.sharedUpdate, i.behaviorUpdate
 		i.hasUpdate = true
 	} else {
 		i.hasCreate = true
 	}
-	collectWritePaths(payload, "", out, map[string]bool{}, 0)
+	walkPayload(payload, func(path string, _ *ProtoField, behavior FieldBehavior) {
+		out[path] = true
+		if behavior != 0 {
+			behaviors[path] = behavior
+		}
+	})
 	markSharedSubtrees(read, payload, "", shared, map[string]bool{}, 0)
-	collectOutputOnlyPaths(payload, "", false, marked, map[string]bool{}, 0)
 }
 
-// collectOutputOnlyPaths walks a payload the way collectWritePaths does and
-// records each path that is marked OUTPUT_ONLY or sits below a marked field.
-func collectOutputOnlyPaths(msg *ProtoMessage, prefix string, inherited bool, out, seen map[string]bool, depth int) {
-	if msg == nil || depth > maxWriteShapeDepth {
-		return
-	}
-	key := msg.identityKey()
-	if key == "" {
-		key = msg.Name
-	}
-	if seen[key] {
-		return
-	}
-	seen[key] = true
-	defer delete(seen, key)
+// walkPayload visits every field path of a write payload once, with the
+// field_behavior values in force there: the field's own and the inherited
+// ones from every field above it. A field mask is addressing, not data, and
+// is not visited. A message already on the current branch is not re-entered.
+func walkPayload(msg *ProtoMessage, visit func(path string, f *ProtoField, behavior FieldBehavior)) {
+	seen := map[string]bool{}
+	var walk func(msg *ProtoMessage, prefix string, inherited FieldBehavior, depth int)
+	walk = func(msg *ProtoMessage, prefix string, inherited FieldBehavior, depth int) {
+		if msg == nil || depth > maxWriteShapeDepth {
+			return
+		}
+		key := msg.identityKey()
+		if key == "" {
+			key = msg.Name
+		}
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		defer delete(seen, key)
 
-	for i := range msg.Fields {
-		f := &msg.Fields[i]
-		path := joinPath(prefix, f.Name)
-		marked := inherited || f.OutputOnly
-		if marked {
-			out[path] = true
-		}
-		if f.Nested != nil {
-			collectOutputOnlyPaths(f.Nested, path, marked, out, seen, depth+1)
+		for i := range msg.Fields {
+			f := &msg.Fields[i]
+			if f.Kind == KindMessage && f.Nested != nil && f.Nested.Name == fieldMaskMessage {
+				continue
+			}
+			path := joinPath(prefix, f.Name)
+			behavior := f.Behavior | inherited
+			visit(path, f, behavior)
+			if f.Nested != nil {
+				walk(f.Nested, path, behavior&behaviorsInherited, depth+1)
+			}
 		}
 	}
+	walk(msg, "", 0, 0)
+}
+
+// CreateBehavior returns the field_behavior values the create payload puts
+// on path, zero when it does not carry the path.
+func (i *WriteShapeIndex) CreateBehavior(path string) FieldBehavior {
+	if i == nil {
+		return 0
+	}
+	return i.behaviorCreate[path]
+}
+
+// UpdateBehavior is CreateBehavior for the update payload.
+func (i *WriteShapeIndex) UpdateBehavior(path string) FieldBehavior {
+	if i == nil {
+		return 0
+	}
+	return i.behaviorUpdate[path]
 }
 
 // OutputOnly reports whether every write payload that carries path marks it,
@@ -109,10 +139,10 @@ func (i *WriteShapeIndex) OutputOnly(path string) bool {
 	if i == nil || (!i.create[path] && !i.update[path]) {
 		return false
 	}
-	if i.create[path] && !i.outputOnlyCreate[path] {
+	if i.create[path] && !i.behaviorCreate[path].Has(BehaviorOutputOnly) {
 		return false
 	}
-	return !i.update[path] || i.outputOnlyUpdate[path]
+	return !i.update[path] || i.behaviorUpdate[path].Has(BehaviorOutputOnly)
 }
 
 // ServerOwned reports whether the API accepts no value for path: no write
@@ -167,7 +197,7 @@ func (i *WriteShapeIndex) Updatable(path string) bool {
 	if i == nil {
 		return false
 	}
-	return i.update[path] && !i.outputOnlyUpdate[path]
+	return i.update[path] && !i.behaviorUpdate[path].Has(BehaviorOutputOnly)
 }
 
 // Known reports whether any write shape resolved. Callers must not read
@@ -190,7 +220,7 @@ func (i *WriteShapeIndex) TopLevelUpdatePaths() map[string]bool {
 		return out
 	}
 	for p := range i.update {
-		if !strings.Contains(p, ".") && !i.outputOnlyUpdate[p] {
+		if !strings.Contains(p, ".") && !i.behaviorUpdate[p].Has(BehaviorOutputOnly) {
 			out[p] = true
 		}
 	}
@@ -210,15 +240,14 @@ func (i *WriteShapeIndex) UpdatePaths() map[string]bool {
 }
 
 // BuildWriteShapeIndex records every dotted path the create and update
-// payloads expose. Payload resolution reuses inferRPCPayload so this agrees
-// with the Expand planner and the rule bridge.
+// payloads expose.
 func BuildWriteShapeIndex(read *ProtoMessage, cfg *Config, lookup ProtoLookup) *WriteShapeIndex {
 	idx := newWriteShapeIndex()
 	if cfg == nil || cfg.API == nil || lookup == nil {
 		return idx
 	}
 	for _, rpc := range []*RPCConfig{cfg.API.Create, cfg.API.Update} {
-		msg := resolvePayloadMessage(rpc, lookup)
+		msg := resolvePayload(rpc, lookup).Message
 		if msg == nil {
 			continue
 		}
@@ -255,34 +284,45 @@ func markSharedSubtrees(read, write *ProtoMessage, prefix string, out, seen map[
 	}
 }
 
-// resolvePayloadMessage returns the nested payload when the request wraps one,
-// else the request itself.
-func resolvePayloadMessage(rpc *RPCConfig, lookup ProtoLookup) *ProtoMessage {
+// payloadRef is where an RPC's resource payload lives.
+type payloadRef struct {
+	// Field is the request field that wraps the payload, empty when the
+	// request is itself the payload.
+	Field string
+	// Message is the payload with its fields populated, nil when the RPC or
+	// its request does not resolve.
+	Message *ProtoMessage
+}
+
+// resolvePayload is the one answer to which message an RPC writes. It never
+// writes the inferred payload into rpc.
+func resolvePayload(rpc *RPCConfig, lookup ProtoLookup) payloadRef {
 	if rpc == nil {
-		return nil
+		return payloadRef{}
 	}
-	// Probe a copy so inferred payload type does not leak into cfg's RPC.
 	probe := *rpc
 	if err := inferRPCPayload(&probe, lookup); err != nil {
-		return nil
+		return payloadRef{}
 	}
+	ref := payloadRef{Field: probe.PayloadField}
 	// Look the payload up by name first: a nested field pointer may be an
 	// unpopulated stub, while the lookup returns the materialized message.
 	if probe.PayloadType != "" {
 		if msg, err := lookup(probe.PayloadType); err == nil && msg != nil && len(msg.Fields) > 0 {
-			return msg
+			ref.Message = msg
+			return ref
 		}
 	}
 	if probe.PayloadField != "" && probe.Request != "" {
 		if reqMsg, err := lookup(probe.Request); err == nil && reqMsg != nil {
 			if pf := reqMsg.FindField(probe.PayloadField); pf != nil && pf.Nested != nil {
-				if len(pf.Nested.Fields) > 0 {
-					return pf.Nested
+				ref.Message = pf.Nested
+				if len(pf.Nested.Fields) == 0 {
+					if msg, err := lookup(pf.Nested.Name); err == nil && msg != nil {
+						ref.Message = msg
+					}
 				}
-				if msg, err := lookup(pf.Nested.Name); err == nil && msg != nil {
-					return msg
-				}
-				return pf.Nested
+				return ref
 			}
 		}
 	}
@@ -291,13 +331,12 @@ func resolvePayloadMessage(rpc *RPCConfig, lookup ProtoLookup) *ProtoMessage {
 		name = probe.Request
 	}
 	if name == "" {
-		return nil
+		return ref
 	}
-	msg, err := lookup(name)
-	if err != nil {
-		return nil
+	if msg, err := lookup(name); err == nil {
+		ref.Message = msg
 	}
-	return msg
+	return ref
 }
 
 // applyOneofArmLifecycle drops Computed from oneof arms the user selects.
@@ -470,35 +509,6 @@ func protoBacked(a *SchemaAttr, fc *FieldConfig) bool {
 		return true
 	}
 	return fc != nil && (fc.FromProto != "" || fc.ExpandProtoName != "")
-}
-
-// collectWritePaths records every dotted path reachable on msg. seen is
-// unwound on exit so a message type may recur at sibling paths.
-func collectWritePaths(msg *ProtoMessage, prefix string, out, seen map[string]bool, depth int) {
-	if msg == nil || depth > maxWriteShapeDepth {
-		return
-	}
-	key := msg.identityKey()
-	if key == "" {
-		key = msg.Name
-	}
-	if seen[key] {
-		return
-	}
-	seen[key] = true
-	defer delete(seen, key)
-
-	for i := range msg.Fields {
-		f := &msg.Fields[i]
-		if f.Kind == KindMessage && f.Nested != nil && f.Nested.Name == fieldMaskMessage {
-			continue
-		}
-		path := joinPath(prefix, f.Name)
-		out[path] = true
-		if f.Nested != nil {
-			collectWritePaths(f.Nested, path, out, seen, depth+1)
-		}
-	}
 }
 
 // warnNestedRequiresReplace flags nested user-settable attributes that the

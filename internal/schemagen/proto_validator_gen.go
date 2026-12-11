@@ -157,14 +157,11 @@ func ProtoValidatorInnerGetter(cfg *Config, lookup ProtoLookup) (string, error) 
 	if cfg == nil || cfg.API == nil || cfg.API.Create == nil {
 		return "", nil
 	}
-	rpc := *cfg.API.Create
-	if err := inferRPCPayload(&rpc, lookup); err != nil {
-		return "", err
-	}
-	if rpc.PayloadField == "" {
+	field := resolvePayload(cfg.API.Create, lookup).Field
+	if field == "" {
 		return "", nil
 	}
-	return "Get" + toProtoGoName(rpc.PayloadField), nil
+	return "Get" + toProtoGoName(field), nil
 }
 
 func collectSkipped(prefix string, fields map[string]FieldConfig, out *[]string) {
