@@ -16,7 +16,6 @@ package schemagen
 
 import (
 	"fmt"
-	"log"
 	"strings"
 )
 
@@ -27,7 +26,7 @@ import (
 // cross-resource references always do; schema validators run regardless.
 // Yaml-resolved validators compose via append. Computed-only attrs take no
 // input and are skipped.
-func deriveRepeatedRuleValidators(attrs []SchemaAttr, proto *ProtoMessage, parentPath string) {
+func deriveRepeatedRuleValidators(attrs []SchemaAttr, proto *ProtoMessage, parentPath string, diags *Diagnostics) {
 	if proto == nil {
 		return
 	}
@@ -38,7 +37,7 @@ func deriveRepeatedRuleValidators(attrs []SchemaAttr, proto *ProtoMessage, paren
 			continue
 		}
 		if len(a.NestedAttrs) > 0 && f.Nested != nil {
-			deriveRepeatedRuleValidators(a.NestedAttrs, f.Nested, joinPath(parentPath, a.ProtoName))
+			deriveRepeatedRuleValidators(a.NestedAttrs, f.Nested, joinPath(parentPath, a.ProtoName), diags)
 		}
 		r := f.ValidateRules.GetRepeated()
 		if r == nil {
@@ -61,7 +60,7 @@ func deriveRepeatedRuleValidators(attrs []SchemaAttr, proto *ProtoMessage, paren
 			continue
 		}
 		if validatorAttrType(a.AttrType) != "List" {
-			log.Printf("[schemagen warning] %s: repeated buf.validate rules on non-list attr type %s — validators skipped",
+			diags.Warnf("repeated-rule", "%s: repeated buf.validate rules on non-list attr type %s, validators skipped",
 				joinPath(parentPath, a.ProtoName), a.AttrType)
 			continue
 		}

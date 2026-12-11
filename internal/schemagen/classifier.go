@@ -96,7 +96,7 @@ func classifierReason(ancestors []ancestorFrame, leafIsUserInput bool, verdict s
 	return "all ancestors are always-set (Required or computed_only)"
 }
 
-func diagnoseOverride(resourceLabel, fieldPath string, modifiers []string, ancestors []ancestorFrame, leafIsUserInput, leafIsCollection bool) {
+func diagnoseOverride(diags *Diagnostics, resourceLabel, fieldPath string, modifiers []string, ancestors []ancestorFrame, leafIsUserInput, leafIsCollection bool) {
 	var hasUseState, hasUseNonNull bool
 	for _, m := range modifiers {
 		switch m {
@@ -112,8 +112,8 @@ func diagnoseOverride(resourceLabel, fieldPath string, modifiers []string, ances
 		return
 	}
 	if hasUseState && hasUseNonNull {
-		fmt.Fprintf(os.Stderr,
-			"WARN classifier %s.%s: plan_modifiers lists both UseStateForUnknown and UseNonNullStateForUnknown — choose one\n",
+		diags.Warnf("classifier",
+			"%s.%s: plan_modifiers lists both UseStateForUnknown and UseNonNullStateForUnknown — choose one",
 			resourceLabel, fieldPath)
 		return
 	}
@@ -124,13 +124,13 @@ func diagnoseOverride(resourceLabel, fieldPath string, modifiers []string, ances
 	}
 	reason := classifierReason(ancestors, leafIsUserInput, expected)
 	if got == expected {
-		fmt.Fprintf(os.Stderr,
-			"INFO classifier %s.%s: plan_modifiers=[%s] matches classifier (%s) — override is redundant, can be removed\n",
+		diags.Infof("classifier",
+			"%s.%s: plan_modifiers=[%s] matches classifier (%s) — override is redundant, can be removed",
 			resourceLabel, fieldPath, got, reason)
 		return
 	}
-	fmt.Fprintf(os.Stderr,
-		"WARN classifier %s.%s: plan_modifiers=[%s] conflicts with classifier (expected %s — %s); keep only if intentional\n",
+	diags.Warnf("classifier",
+		"%s.%s: plan_modifiers=[%s] conflicts with classifier (expected %s — %s); keep only if intentional",
 		resourceLabel, fieldPath, got, expected, reason)
 }
 

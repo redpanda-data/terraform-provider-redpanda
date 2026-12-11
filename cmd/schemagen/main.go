@@ -191,6 +191,8 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 		return fmt.Errorf("failed to load config: %w", err)
 	}
 	log.Printf("Config has %d field overrides", len(cfg.Fields))
+	diags := schemagen.NewDiagnostics(os.Stderr)
+	cfg.SetDiagnostics(diags)
 
 	// The golden records which uncovered fields we already accept as generated
 	// with default treatment, so it filters both the -todo write and the plain
@@ -202,9 +204,9 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 	accepted, gerr := schemagen.ParseGoldenPaths(goldenPath)
 	switch {
 	case gerr != nil:
-		log.Printf("WARNING: could not load golden %s: %v — marking all uncovered fields", goldenPath, gerr)
+		diags.Warnf("golden", "could not load %s: %v; marking all uncovered fields", goldenPath, gerr)
 	case accepted == nil:
-		log.Printf("No golden found at %s — marking all uncovered fields (bootstrap)", goldenPath)
+		diags.Infof("golden", "none at %s; marking all uncovered fields (bootstrap)", goldenPath)
 	default:
 		before := len(uncovered)
 		uncovered = schemagen.FilterUncoveredByGolden(uncovered, accepted)
@@ -220,10 +222,11 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 			if err != nil {
 				return fmt.Errorf("failed to reload config after adding todos: %w", err)
 			}
+			cfg.SetDiagnostics(diags)
 		}
 	}
 
-	apiIndex, err := loadAPIDescriptions(apiDescPath)
+	apiIndex, err := loadAPIDescriptions(apiDescPath, diags)
 	if err != nil {
 		return fmt.Errorf("failed to load api descriptions: %w", err)
 	}
@@ -240,7 +243,7 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 	if err := assertWriteShapeResolved(cfg, schemaType); err != nil {
 		return err
 	}
-	reportUncoveredFields(uncovered, cfg.WriteShapeIndex(), todoMode)
+	reportUncoveredFields(uncovered, cfg.WriteShapeIndex(), todoMode, diags)
 	if !todoMode {
 		if err := schemagen.UncoveredFieldsError(uncovered, accepted != nil); err != nil {
 			return err
@@ -290,7 +293,7 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 		return fmt.Errorf("schemagen: %d merge error(s), each listed above", len(mergeErrs))
 	}
 	log.Printf("Merged into %d attributes", len(attrs))
-	verifyClusterMaskPaths(cfg, attrs, func(f string, a ...any) { fmt.Fprintf(os.Stderr, f, a...) })
+	verifyClusterMaskPaths(cfg, attrs)
 	if schemaType != schemagen.SchemaTypeDatasource {
 		if missing := schemagen.AttrsWithoutLifecycle(attrs); len(missing) > 0 {
 			for _, m := range missing {
@@ -304,8 +307,8 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 		log.Printf("apidesc: %d/%d attrs matched from %s (%d%%)",
 			stats.Matched, stats.Attempted, cfg.APISchema, pct)
 		if stats.Matched == 0 {
-			fmt.Fprintf(os.Stderr,
-				"WARNING: api_schema=%q produced 0 description matches — check that the schema name exists in %s\n",
+			diags.Warnf("apidesc",
+				"api_schema=%q produced 0 description matches; check that the schema name exists in %s",
 				cfg.APISchema, apiIndex.Source)
 		}
 	}
@@ -516,12 +519,12 @@ func parseModulePath(content string) string {
 	return ""
 }
 
-func loadAPIDescriptions(apiDescPath string) (*apidesc.Index, error) {
+func loadAPIDescriptions(apiDescPath string, diags *schemagen.Diagnostics) (*apidesc.Index, error) {
 	path := apiDescPath
 	if path == "" {
 		root, err := cmdutil.FindRepoRoot()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "WARNING: cannot locate repo root for api descriptions: %v\n", err)
+			diags.Warnf("apidesc", "cannot locate repo root for api descriptions: %v", err)
 			return nil, nil
 		}
 		path = filepath.Join(root, "internal", "schemagen", "data", "apidescriptions.yaml")
@@ -531,7 +534,7 @@ func loadAPIDescriptions(apiDescPath string) (*apidesc.Index, error) {
 		return nil, err
 	}
 	if idx == nil {
-		fmt.Fprintf(os.Stderr, "WARNING: api descriptions file not found at %s — descriptions will fall back to mechanical defaults\n", path)
+		diags.Warnf("apidesc", "api descriptions file not found at %s; descriptions fall back to mechanical defaults", path)
 	}
 	return idx, nil
 }
@@ -578,7 +581,7 @@ func resolveConsoleProtoPath(cloudv2Root string) string {
 // settable attribute with default lifecycle and no validators; a new
 // server-reported one is inert. Saying which keeps a dependency bump that
 // widens the write surface from reading as routine noise.
-func reportUncoveredFields(uncovered []schemagen.UncoveredField, idx *schemagen.WriteShapeIndex, todoMode bool) {
+func reportUncoveredFields(uncovered []schemagen.UncoveredField, idx *schemagen.WriteShapeIndex, todoMode bool, diags *schemagen.Diagnostics) {
 	if todoMode {
 		return
 	}
@@ -591,7 +594,7 @@ func reportUncoveredFields(uncovered []schemagen.UncoveredField, idx *schemagen.
 			kind = "USER-WRITABLE"
 		default:
 		}
-		fmt.Fprintf(os.Stderr, "WARNING: proto field %q (%s) has no config entry — run with -todo to add it\n", uf.Path, kind)
+		diags.Warnf("uncovered", "proto field %q (%s) has no config entry; run with -todo to add it", uf.Path, kind)
 	}
 }
 

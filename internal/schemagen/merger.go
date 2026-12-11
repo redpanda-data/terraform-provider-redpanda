@@ -16,7 +16,6 @@ package schemagen
 
 import (
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 
@@ -29,8 +28,8 @@ import (
 // missing from_proto field, unknown validator) and cmd/schemagen fails hard.
 // Description precedence, highest first: scopedDescriptions, then apiIndex
 // (only when apiIndex and cfg.APISchema are both set), then descriptions.go.
-// warnSink redirects warnings away from stderr so tests can assert on them.
-func Merge(proto *ProtoMessage, cfg *Config, schemaType string, apiIndex *apidesc.Index, warnSink ...func(format string, args ...any)) (attrs []SchemaAttr, extraImports []string, stats apidesc.Stats, errs []error) {
+// Warnings and informational findings go to cfg.Diagnostics().
+func Merge(proto *ProtoMessage, cfg *Config, schemaType string, apiIndex *apidesc.Index) (attrs []SchemaAttr, extraImports []string, stats apidesc.Stats, errs []error) {
 	opts := mapOptions{
 		computedDefault:  cfg.ComputedDefault,
 		deriveValidators: schemaType != SchemaTypeDatasource,
@@ -61,9 +60,7 @@ func Merge(proto *ProtoMessage, cfg *Config, schemaType string, apiIndex *apides
 		apiPrimary:       cfg.APISchema,
 		apiWriteSchemas:  cfg.APIWriteSchemas,
 		writeShape:       cfg.WriteShapeIndex(),
-	}
-	if len(warnSink) > 0 {
-		mc.warnSink = warnSink[0]
+		diags:            cfg.Diagnostics(),
 	}
 	if !mc.isDatasource {
 		deriveServerOwnedLifecycle(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "", UpdateContractIdentityProtoField(cfg))
@@ -84,8 +81,8 @@ func Merge(proto *ProtoMessage, cfg *Config, schemaType string, apiIndex *apides
 	applyAutoPlanModifiers(attrs, nil, mc, "")
 
 	if opts.deriveValidators {
-		appendValidatorDescriptions(attrs, proto, "")
-		deriveRepeatedRuleValidators(attrs, proto, "")
+		appendValidatorDescriptions(attrs, proto, "", mc.diags)
+		deriveRepeatedRuleValidators(attrs, proto, "", mc.diags)
 	}
 	if !mc.isDatasource {
 		deriveFoldLeafValidators(attrs, proto, cfg.Fields, "")
@@ -202,20 +199,10 @@ type mergeCtx struct {
 	apiIndex        *apidesc.Index
 	apiPrimary      string
 	apiWriteSchemas []string
-	// warnSink receives diagnostic warnings; nil routes to os.Stderr. Tests
-	// inject a collector to assert mask-contract verdicts without capturing stderr.
-	warnSink func(format string, args ...any)
+	// diags receives every non-fatal finding of the run.
+	diags *Diagnostics
 	// writeShape answers "can the user write this path"; nil when unresolved.
 	writeShape *WriteShapeIndex
-}
-
-// warnf emits a diagnostic warning through the injected sink, defaulting to stderr.
-func (mc *mergeCtx) warnf(format string, args ...any) {
-	if mc.warnSink != nil {
-		mc.warnSink(format, args...)
-		return
-	}
-	fmt.Fprintf(os.Stderr, format, args...)
 }
 
 func (mc *mergeCtx) errorf(format string, args ...any) {
@@ -231,7 +218,7 @@ func applyFieldConfigs(attrs *[]SchemaAttr, fields map[string]FieldConfig, proto
 		path := joinPath(parentPath, name)
 
 		if deniedTimestampFields[name] {
-			fmt.Fprintf(os.Stderr, "WARNING: yaml entry %q references a server-managed timestamp field that is globally excluded — drop it\n", name)
+			mc.diags.Warnf("timestamp", "yaml entry %q references a server-managed timestamp field that is globally excluded: drop it", path)
 			continue
 		}
 
@@ -258,7 +245,7 @@ func applyFieldConfigs(attrs *[]SchemaAttr, fields map[string]FieldConfig, proto
 				mc.errorf("yaml %s: stale todo — proto %s no longer has a field named %q (remove this todo entry)", path, protoMessageName(protoCtx), name)
 				continue
 			}
-			fmt.Fprintf(os.Stderr, "WARNING: proto field %q not yet implemented — TODO: add schema support\n", name)
+			mc.diags.Warnf("todo", "proto field %q not yet implemented: add schema support", path)
 			removeAttr(attrs, name)
 			continue
 		}
@@ -453,7 +440,7 @@ func joinDescription(base, suffix string) string {
 	return base + " " + suffix
 }
 
-func appendValidatorDescriptions(attrs []SchemaAttr, proto *ProtoMessage, parentPath string) {
+func appendValidatorDescriptions(attrs []SchemaAttr, proto *ProtoMessage, parentPath string, diags *Diagnostics) {
 	if proto == nil {
 		return
 	}
@@ -464,12 +451,12 @@ func appendValidatorDescriptions(attrs []SchemaAttr, proto *ProtoMessage, parent
 		}
 		if f.ValidateRules != nil {
 			path := joinPath(parentPath, attrs[i].ProtoName)
-			if summary := constraintSummary(f.ValidateRules, path); summary != "" {
+			if summary := constraintSummary(f.ValidateRules, path, diags); summary != "" {
 				attrs[i].Description = joinDescription(attrs[i].Description, summary)
 			}
 		}
 		if len(attrs[i].NestedAttrs) > 0 && f.Nested != nil {
-			appendValidatorDescriptions(attrs[i].NestedAttrs, f.Nested, joinPath(parentPath, attrs[i].ProtoName))
+			appendValidatorDescriptions(attrs[i].NestedAttrs, f.Nested, joinPath(parentPath, attrs[i].ProtoName), diags)
 		}
 	}
 }
@@ -531,7 +518,7 @@ func applyFieldConfig(attr *SchemaAttr, path string, fc FieldConfig, mc *mergeCt
 	}
 
 	if len(fc.PlanModifiers) > 0 && !mc.isDatasource {
-		diagnoseOverride(mc.resourceLabel, path, fc.PlanModifiers, mc.ancestors, attr.Optional && attr.Computed, isCollectionAttrType(attr.AttrType))
+		diagnoseOverride(mc.diags, mc.resourceLabel, path, fc.PlanModifiers, mc.ancestors, attr.Optional && attr.Computed, isCollectionAttrType(attr.AttrType))
 	}
 
 	if fc.Sensitive {
@@ -574,7 +561,7 @@ func applySyntheticFields(attrs *[]SchemaAttr, fields map[string]FieldConfig, pa
 			continue
 		}
 		if deniedTimestampFields[name] {
-			fmt.Fprintf(os.Stderr, "WARNING: yaml entry %q references a server-managed timestamp field that is globally excluded — drop it\n", name)
+			mc.diags.Warnf("timestamp", "yaml entry %q references a server-managed timestamp field that is globally excluded: drop it", path)
 			continue
 		}
 		synth := syntheticToSchemaAttr(name, fc, path, mc)
@@ -619,7 +606,7 @@ func syntheticToSchemaAttr(name string, fc FieldConfig, path string, mc *mergeCt
 	}
 	if len(fc.PlanModifiers) > 0 && !mc.isDatasource {
 		attr.PlanModifierNames = fc.PlanModifiers
-		diagnoseOverride(mc.resourceLabel, path, fc.PlanModifiers, mc.ancestors, attr.Optional && attr.Computed, isCollectionAttrType(attr.AttrType))
+		diagnoseOverride(mc.diags, mc.resourceLabel, path, fc.PlanModifiers, mc.ancestors, attr.Optional && attr.Computed, isCollectionAttrType(attr.AttrType))
 	}
 
 	attr.Validators = resolveValidatorList(fc.ValidatorNames(), name, attrType, mc.extraImports, mc)

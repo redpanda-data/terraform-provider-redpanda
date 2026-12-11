@@ -67,7 +67,8 @@ func resolveMaskContract(cfg *schemagen.Config) error {
 // the resource's update payload. clustermask mirrors cloudv2's pathMap, which
 // is server implementation and not derivable, but a key that no longer exists
 // on the update message is stale, and that is derivable.
-func verifyClusterMaskPaths(cfg *schemagen.Config, attrs []schemagen.SchemaAttr, warn func(string, ...any)) {
+func verifyClusterMaskPaths(cfg *schemagen.Config, attrs []schemagen.SchemaAttr) {
+	diags := cfg.Diagnostics()
 	if cfg.API == nil || cfg.API.Update == nil || cfg.API.Update.MaskContract != "cluster" {
 		return
 	}
@@ -77,22 +78,22 @@ func verifyClusterMaskPaths(cfg *schemagen.Config, attrs []schemagen.SchemaAttr,
 	}
 	for key := range clustermask.AcceptedTopLevel {
 		if !idx.Updatable(key) {
-			warn("WARN clustermask: AcceptedTopLevel %q is not on the update payload — stale after a pin bump?\n", key)
+			diags.Warnf("clustermask", "AcceptedTopLevel %q is not on the update payload — stale after a pin bump?", key)
 		}
 	}
 	for _, leaf := range clustermask.CMRUpdatableLeafPaths() {
 		if !idx.Updatable(leaf) {
-			warn("WARN clustermask: CMR updatable leaf %q is not on the update payload — stale after a pin bump?\n", leaf)
+			diags.Warnf("clustermask", "CMR updatable leaf %q is not on the update payload — stale after a pin bump?", leaf)
 		}
 	}
-	warnUnmappedCMRLeaves(attrs, idx, warn)
+	warnUnmappedCMRLeaves(attrs, idx, diags)
 	for key, leaves := range clustermask.LeafExpansions {
 		if !idx.Updatable(key) {
-			warn("WARN clustermask: LeafExpansions key %q is not on the update payload — stale after a pin bump?\n", key)
+			diags.Warnf("clustermask", "LeafExpansions key %q is not on the update payload — stale after a pin bump?", key)
 		}
 		for _, leaf := range leaves {
 			if !idx.Updatable(leaf) {
-				warn("WARN clustermask: LeafExpansions %q -> %q is not on the update payload — stale after a pin bump?\n", key, leaf)
+				diags.Warnf("clustermask", "LeafExpansions %q -> %q is not on the update payload — stale after a pin bump?", key, leaf)
 			}
 		}
 	}
@@ -105,7 +106,7 @@ func verifyClusterMaskPaths(cfg *schemagen.Config, attrs []schemagen.SchemaAttr,
 //
 // Leaves that force replacement are correctly absent: they never reach the
 // update path.
-func warnUnmappedCMRLeaves(attrs []schemagen.SchemaAttr, idx *schemagen.WriteShapeIndex, warn func(string, ...any)) {
+func warnUnmappedCMRLeaves(attrs []schemagen.SchemaAttr, idx *schemagen.WriteShapeIndex, diags *schemagen.Diagnostics) {
 	mapped := map[string]bool{}
 	for _, p := range clustermask.CMRUpdatableLeafPaths() {
 		mapped[p] = true
@@ -128,7 +129,7 @@ func warnUnmappedCMRLeaves(attrs []schemagen.SchemaAttr, idx *schemagen.WriteSha
 			if requiresReplace(a.PlanModifierNames) || mapped[path] || !idx.Updatable(path) {
 				continue
 			}
-			warn("WARN clustermask: %q is updatable and mutable but absent from cmrUpdatableLeaves — the mask cannot carry it\n", path)
+			diags.Warnf("clustermask", "%q is updatable and mutable but absent from cmrUpdatableLeaves — the mask cannot carry it", path)
 		}
 	}
 	for i := range attrs {

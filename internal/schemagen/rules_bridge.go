@@ -16,7 +16,6 @@ package schemagen
 
 import (
 	"fmt"
-	"log"
 
 	bufvalidate "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	"google.golang.org/protobuf/proto"
@@ -53,7 +52,7 @@ func BridgeWriteShapeRules(walked *ProtoMessage, cfg *Config, schemaType string,
 	if rpc.PayloadField != "" {
 		pf := reqMsg.FindField(rpc.PayloadField)
 		if pf == nil || pf.Nested == nil {
-			log.Printf("[schemagen warning] bridge: %s.%s has no nested payload message — skipping rule bridge", rpc.Request, rpc.PayloadField)
+			cfg.Diagnostics().Warnf("rule-bridge", "%s.%s has no nested payload message, rules not bridged", rpc.Request, rpc.PayloadField)
 			return nil
 		}
 		writeShape = pf.Nested
@@ -61,7 +60,7 @@ func BridgeWriteShapeRules(walked *ProtoMessage, cfg *Config, schemaType string,
 	if writeShape.Name == walked.Name && writeShape.GoName == walked.GoName {
 		return nil
 	}
-	bridgeMessageRules(walked, writeShape, "")
+	bridgeMessageRules(walked, writeShape, "", cfg.Diagnostics())
 	return nil
 }
 
@@ -70,7 +69,7 @@ func BridgeWriteShapeRules(walked *ProtoMessage, cfg *Config, schemaType string,
 // one shape are expected divergence (read-only status, write-only inputs)
 // and skip silently; same-named fields with incompatible shapes warn and
 // skip their subtree.
-func bridgeMessageRules(read, write *ProtoMessage, path string) {
+func bridgeMessageRules(read, write *ProtoMessage, path string, diags *Diagnostics) {
 	if read == nil || write == nil {
 		return
 	}
@@ -81,14 +80,14 @@ func bridgeMessageRules(read, write *ProtoMessage, path string) {
 			continue
 		}
 		if rf.Cardinality != wf.Cardinality || rf.Kind != wf.Kind || rf.MapValKind != wf.MapValKind {
-			log.Printf("[schemagen warning] bridge %s: read shape is %s/%s but write shape is %s/%s — rules not bridged",
+			diags.Warnf("rule-bridge", "%s: read shape is %s/%s but write shape is %s/%s, rules not bridged",
 				joinPath(path, rf.Name), rf.Cardinality, rf.Kind, wf.Cardinality, wf.Kind)
 			continue
 		}
 		if rf.ValidateRules == nil && wf.ValidateRules != nil {
 			cloned, ok := proto.Clone(wf.ValidateRules).(*bufvalidate.FieldRules)
 			if !ok {
-				log.Printf("[schemagen warning] bridge %s: cloned rules are %T, not *bufvalidate.FieldRules — rules not bridged",
+				diags.Warnf("rule-bridge", "%s: cloned rules are %T, not *bufvalidate.FieldRules, rules not bridged",
 					joinPath(path, rf.Name), proto.Clone(wf.ValidateRules))
 				continue
 			}
@@ -98,7 +97,7 @@ func bridgeMessageRules(read, write *ProtoMessage, path string) {
 			}
 		}
 		if rf.Nested != nil && wf.Nested != nil {
-			bridgeMessageRules(rf.Nested, wf.Nested, joinPath(path, rf.Name))
+			bridgeMessageRules(rf.Nested, wf.Nested, joinPath(path, rf.Name), diags)
 		}
 	}
 }

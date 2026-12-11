@@ -15,7 +15,6 @@
 package schemagen
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 )
@@ -462,10 +461,11 @@ func TestMerge_MaskContract_WarnOnly_BothDirections(t *testing.T) {
 		{Name: "id", ProtoName: "id", Computed: true},                                                                         // not optional/required → skipped
 	}
 	contract := &MaskContract{TopLevel: map[string]bool{nameField: true, "tags": true}, WarnOnly: true}
-	var warns []string
-	mc := &mergeCtx{resourceLabel: "Thing", warnSink: func(f string, a ...any) { warns = append(warns, fmt.Sprintf(f, a...)) }}
+	diags := NewDiagnostics(nil)
+	mc := &mergeCtx{resourceLabel: "Thing", diags: diags}
 
 	deriveMaskContractRequiresReplace(attrs, nil, contract, mc)
+	warns := rendered(diags)
 
 	// No mutation: existing modifiers untouched, no RequiresReplace added.
 	if got := attrs[0].PlanModifierNames; len(got) != 1 || got[0] != "RequiresReplace" {
@@ -624,8 +624,9 @@ func TestMerge_OneofArm_ComputedOverride_Warns(t *testing.T) {
 		hasCreate: true,
 		hasUpdate: true,
 	})
-	var warns []string
-	Merge(proto, declareLifecycle(proto, cfg), "resource", nil, func(f string, a ...any) { warns = append(warns, fmt.Sprintf(f, a...)) })
+	diags := collected(t, cfg)
+	Merge(proto, declareLifecycle(proto, cfg), "resource", nil)
+	warns := rendered(diags)
 
 	var sawArm, sawStatus bool
 	for _, w := range warns {
