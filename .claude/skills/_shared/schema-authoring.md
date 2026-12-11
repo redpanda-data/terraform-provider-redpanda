@@ -60,7 +60,7 @@ Validator registry (`validatorRegistry` in `internal/schemagen/validators.go`) h
 ### Plan modifiers
 
 Most common:
-- `[RequiresReplace]` — pair with immutable `optional`-only fields. Not stated on a nested settable leaf the update payload does not carry: the generator derives it there and fails on the restatement
+- `[RequiresReplace]` — pair with immutable `optional`-only fields. Not stated on a nested settable leaf the update payload does not carry, nor on a top-level attribute outside the update-mask contract: the generator derives it there and fails on the restatement. The same holds for a `UseStateForUnknown` on a computed attribute with no default
 - `[UseStateForUnknown]` — anchor server-defaulted optional+computed fields against perpetual diffs (rarely needed manually — classifier emits it for top-level optional+computed)
 
 The classifier picks the state pin for every computed leaf without an override, by ancestry and leaf shape:
