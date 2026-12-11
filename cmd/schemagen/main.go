@@ -275,11 +275,8 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 				if !cfg.Fields[name].UpdatableOutOfBand {
 					continue
 				}
-				protoName := name
-				if fp := cfg.Fields[name].FromProto; fp != "" {
-					protoName = fp
-				}
-				topLevel[protoName] = true
+				fc := cfg.Fields[name]
+				topLevel[schemagen.EntryWriteKey(name, &fc)] = true
 			}
 			cfg.SetMaskContract(&schemagen.MaskContract{TopLevel: topLevel, WarnOnly: true})
 		}
