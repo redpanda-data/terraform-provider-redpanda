@@ -83,6 +83,11 @@ type ProtoField struct {
 	EnumValues      []string
 
 	ValidateRules *bufvalidate.FieldRules
+
+	// OutputOnly reports google.api.field_behavior = OUTPUT_ONLY. It is the
+	// only field_behavior value read; see WriteShapeIndex.OutputOnly for where
+	// it carries meaning.
+	OutputOnly bool
 }
 
 // ProtoMessage represents a parsed protobuf message.

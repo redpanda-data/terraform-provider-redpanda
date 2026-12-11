@@ -287,7 +287,7 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 		for _, e := range mergeErrs {
 			fmt.Fprintf(os.Stderr, "schemagen: merge error: %v\n", e)
 		}
-		return fmt.Errorf("schemagen: %d merge error(s) — yaml references fields that no longer exist on the proto, or names a missing validator", len(mergeErrs))
+		return fmt.Errorf("schemagen: %d merge error(s), each listed above", len(mergeErrs))
 	}
 	log.Printf("Merged into %d attributes", len(attrs))
 	verifyClusterMaskPaths(cfg, attrs, func(f string, a ...any) { fmt.Fprintf(os.Stderr, f, a...) })

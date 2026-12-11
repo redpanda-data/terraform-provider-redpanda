@@ -28,7 +28,8 @@ func compileInMemory(t *testing.T, src, messageName string) *ProtoMessage {
 	compiler := protocompile.Compiler{
 		Resolver: protocompile.WithStandardImports(&protocompile.SourceResolver{
 			Accessor: protocompile.SourceAccessorFromMap(map[string]string{
-				"test.proto": src,
+				"test.proto":                      src,
+				"google/api/field_behavior.proto": fieldBehaviorProto,
 			}),
 		}),
 		SourceInfoMode: protocompile.SourceInfoStandard,
@@ -123,5 +124,56 @@ message Msg {
 	}
 	if always.IsOptional {
 		t.Error("always: expected IsOptional=false")
+	}
+}
+
+// fieldBehaviorProto declares the extension under the name and number
+// googleapis publishes, which is what cloudv2's protos import.
+const fieldBehaviorProto = `
+syntax = "proto3";
+package google.api;
+import "google/protobuf/descriptor.proto";
+enum FieldBehavior {
+  FIELD_BEHAVIOR_UNSPECIFIED = 0;
+  OPTIONAL = 1;
+  REQUIRED = 2;
+  OUTPUT_ONLY = 3;
+  INPUT_ONLY = 4;
+  IMMUTABLE = 5;
+}
+extend google.protobuf.FieldOptions {
+  repeated FieldBehavior field_behavior = 1052 [packed = false];
+}
+`
+
+// OUTPUT_ONLY is the only field_behavior value the generator reads. IMMUTABLE
+// alone must not set the flag: RequiresReplace comes from the mask contract.
+func TestExtractMessage_OutputOnly(t *testing.T) {
+	src := strings.TrimSpace(`
+syntax = "proto3";
+package test;
+import "google/api/field_behavior.proto";
+message Engine {
+  string url = 1 [
+    (google.api.field_behavior) = IMMUTABLE,
+    (google.api.field_behavior) = OUTPUT_ONLY
+  ];
+  string version = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated string zones = 3 [(google.api.field_behavior) = IMMUTABLE];
+  int32 replicas = 4;
+}
+`)
+	msg := compileInMemory(t, src, "Engine")
+
+	want := map[string]bool{"url": true, "version": true, "zones": false, "replicas": false}
+	for name, wantOutputOnly := range want {
+		f := msg.FindField(name)
+		if f == nil {
+			t.Errorf("field %q not found", name)
+			continue
+		}
+		if f.OutputOnly != wantOutputOnly {
+			t.Errorf("field %q: OutputOnly = %v, want %v", name, f.OutputOnly, wantOutputOnly)
+		}
 	}
 }
