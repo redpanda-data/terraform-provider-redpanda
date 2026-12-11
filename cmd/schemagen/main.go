@@ -193,6 +193,12 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 	log.Printf("Config has %d field overrides", len(cfg.Fields))
 	diags := schemagen.NewDiagnostics(os.Stderr)
 	cfg.SetDiagnostics(diags)
+	// The global codegen config sits one directory above each schema's own.
+	secrets, err := schemagen.LoadSecretsPolicy(filepath.Join(filepath.Dir(filepath.Dir(configPath)), "codegen.yaml"))
+	if err != nil {
+		return fmt.Errorf("loading secrets policy: %w", err)
+	}
+	cfg.SetSecretsPolicy(secrets)
 
 	// The golden records which uncovered fields we already accept as generated
 	// with default treatment, so it filters both the -todo write and the plain
@@ -223,6 +229,7 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 				return fmt.Errorf("failed to reload config after adding todos: %w", err)
 			}
 			cfg.SetDiagnostics(diags)
+			cfg.SetSecretsPolicy(secrets)
 		}
 	}
 
@@ -472,6 +479,11 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 		log.Printf("Generated %s (%d bytes)", convOutput, len(convSrc))
 	}
 
+	if schemaType != schemagen.SchemaTypeDatasource && cfg.APISchema != "" {
+		if stale := secrets.Unused(cfg.APISchema); len(stale) > 0 {
+			return fmt.Errorf("codegen.yaml secrets: %s: the entry excuses nothing: the attribute is gone, renamed, or no longer needs it; remove the entry", strings.Join(stale, ", "))
+		}
+	}
 	return nil
 }
 

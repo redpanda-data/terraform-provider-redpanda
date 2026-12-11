@@ -74,7 +74,6 @@ client_options:
         key:
           optional: true
           computed: true
-          sensitive: true
         do_not_set_sni_hostname:
           optional: true
           computed: true
@@ -91,7 +90,6 @@ client_options:
             password:
               optional: true
               computed: true
-              sensitive: true
             scram_mechanism:
               optional: true
               computed: true
@@ -106,7 +104,6 @@ client_options:
             password:
               optional: true
               computed: true
-              sensitive: true
             password_set_at:
               exclude: true
     metadata_max_age_ms:
@@ -270,7 +267,6 @@ schema_registry_sync_options:
                 password:
                   optional: true
                   computed: true
-                  sensitive: true
                 password_set_at:
                   exclude: true
         tls_settings:
@@ -312,7 +308,6 @@ schema_registry_sync_options:
                 key:
                   optional: true
                   computed: true
-                  sensitive: true
             do_not_set_sni_hostname:
               optional: true
               computed: true

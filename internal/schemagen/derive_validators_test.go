@@ -211,7 +211,7 @@ func TestDeriveValidators_AppendsToExistingDescription(t *testing.T) {
 			},
 		},
 	}
-	cfg := &Config{API: &APIConfig{}}
+	cfg := &Config{API: &APIConfig{}, Fields: map[string]FieldConfig{"password": {Sensitive: true}}}
 	attrs, _, _, errs := Merge(proto, cfg, "resource", nil)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errs: %v", errs)

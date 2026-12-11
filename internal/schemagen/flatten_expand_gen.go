@@ -51,6 +51,9 @@ type ConversionData struct {
 	HasTimeouts bool
 
 	NestedPreserveBlocks []NestedPreserveBlock
+	// preservedPaths lists, by attribute path, every leaf a NestedPreserveBlock
+	// carries from prior state.
+	preservedPaths []string
 
 	FlattenUsesCtx bool
 }

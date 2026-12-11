@@ -47,3 +47,39 @@ enum_carveouts:
     reason: lowercase dashed form (scram-sha-256/scram-sha-512); v1.9.0 state convention, default trim-prefix-only emits SCRAM_SHA_256
   - enum: DayOfWeek
     reason: lives in google.type proto package where each enum is in its own Go package (dayofweek, month, etc.); enumgen's per-proto-package goImports map doesn't model that
+
+# Exceptions to the generator's secret checks. Every entry names the
+# schema's api_schema, the payload path and the reason it stands; an entry
+# that excuses nothing fails generation.
+secrets:
+  # Settable attributes whose name reads like a secret and are not one.
+  not_secret:
+    - schema: Cluster
+      path: customer_managed_resources.gcp.rpsql_secret_manager_prefix
+      reason: a Secret Manager name prefix, not secret material
+    - schema: CreateUserRequest.User
+      path: password_wo_version
+      reason: counter that triggers a password rotation
+    - schema: Pipeline
+      path: service_account.secret_version
+      reason: counter that triggers a secret rotation
+    - schema: ServiceAccount
+      path: auth0_client_credentials.client_id
+      reason: an identifier; the container name matches the pattern
+  # Write-only attributes that are not Sensitive.
+  write_only_not_sensitive:
+    - schema: Pipeline
+      path: service_account.client_secret
+      reason: shipped without Sensitive; adding it changes the released schema
+    - schema: CreateUserRequest.User
+      path: password_wo
+      reason: shipped without Sensitive; adding it changes the released schema
+  # INPUT_ONLY secrets deeper than the generated carry-over reaches, carried
+  # by hand in the resource package.
+  carried_by_hand:
+    - schema: ShadowLink
+      path: schema_registry_sync_options.shadow_schema_registry_api.auth_options.basic.password
+      reason: preserveSchemaRegistrySecrets in resource_shadowlink.go
+    - schema: ShadowLink
+      path: schema_registry_sync_options.shadow_schema_registry_api.tls_settings.tls_pem_settings.key
+      reason: preserveSchemaRegistrySecrets in resource_shadowlink.go

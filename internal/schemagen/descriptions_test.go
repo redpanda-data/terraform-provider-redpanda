@@ -138,6 +138,7 @@ func TestMerge_CommonDescriptionOnExtraField(t *testing.T) {
 			}},
 		},
 	}
+	cfg.SetSecretsPolicy(&SecretsPolicy{NotSecret: []SecretsEntry{{Schema: "Foo", Path: "service_account.secret_version", Reason: "a rotation counter"}}})
 	attrs, _, _, errs := Merge(proto, cfg, "resource", nil)
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %v", errs)
