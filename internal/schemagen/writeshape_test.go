@@ -149,7 +149,7 @@ func TestMerge_WriteShapeDiagnostics_Fire(t *testing.T) {
 	})
 
 	diags := collected(t, cfg)
-	Merge(proto, declareLifecycle(proto, cfg), "resource", nil)
+	attrs, _, _, _ := Merge(proto, declareLifecycle(proto, cfg), "resource", nil)
 	warns := rendered(diags)
 	joined := strings.Join(warns, "\n")
 
@@ -157,9 +157,12 @@ func TestMerge_WriteShapeDiagnostics_Fire(t *testing.T) {
 	if strings.Contains(joined, "write-shape") {
 		t.Errorf("computed_only over a writable field must pass silently; got:\n%s", joined)
 	}
-	// Settable, absent from the update payload, no RequiresReplace.
-	if !strings.Contains(joined, "block.frozen") {
-		t.Errorf("nested-rr did not fire for an uncovered leaf; got:\n%s", joined)
+	// Settable and absent from the update payload: the marker is derived.
+	if frozen := findAttrNamed(findAttrNamed(attrs, "block").NestedAttrs, "frozen"); !hasRequiresReplace(frozen.PlanModifierNames) {
+		t.Errorf("an uncovered leaf gets RequiresReplace; got %v", frozen.PlanModifierNames)
+	}
+	if strings.Contains(joined, "block.frozen") {
+		t.Errorf("a derived marker needs no diagnostic; got:\n%s", joined)
 	}
 	// A conditional RequiresReplaceIf* must not count as coverage.
 	if !strings.Contains(joined, "block.guarded") {
