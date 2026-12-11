@@ -51,7 +51,6 @@ aws_private_link:
     enabled:
       required: true
     status:
-      computed_only: true
       # Plans known-null when the block is disabled (the CP returns no
       # private-link block at all), else UseNonNullStateForUnknown.
       plan_modifiers: [NullWhenPrivateLinkDisabled]
@@ -79,7 +78,6 @@ azure_private_link:
     enabled:
       required: true
     status:
-      computed_only: true
       # Plans known-null when the block is disabled (the CP returns no
       # private-link block at all), else UseNonNullStateForUnknown.
       plan_modifiers: [NullWhenPrivateLinkDisabled]
@@ -114,17 +112,10 @@ cloud_storage:
     aws:
       optional: true
       computed: true
-      fields:
-        arn:
-          computed_only: true
     azure:
       optional: true
       computed: true
       fields:
-        container_name:
-          computed_only: true
-        storage_account_name:
-          computed_only: true
         allowed_ips:
           todo: true
         allowed_subnet_ids:
@@ -136,9 +127,6 @@ cloud_storage:
     gcp:
       optional: true
       computed: true
-      fields:
-        name:
-          computed_only: true
     skip_destroy:
       computed: true
       optional: true
@@ -193,9 +181,6 @@ connection_type:
   validator:
     - "OneOf{values: public|private}"
     - RequirePrivateConnectionValidator
-
-current_redpanda_version:
-  computed_only: true
 
 customer_managed_resources:
   computed: false
@@ -590,12 +575,6 @@ customer_managed_resources:
               required: true
               validator: CIDRBlockRegex
 
-dataplane_api:
-  computed_only: true
-
-desired_redpanda_version:
-  computed_only: true
-
 # Desired-state input: present on ClusterCreate/ClusterUpdate only, never on the
 # read shape. The server-reported status is the separate computed
 # gcp_global_access_api_gateway_enabled field below.
@@ -611,14 +590,7 @@ gcp_enable_global_access_api_gateway:
 # input field, which maps to ClusterCreate/ClusterUpdate. The pin keeps the
 # value stable except when that input is toggled, when it re-derives server-side.
 gcp_global_access_api_gateway_enabled:
-  computed_only: true
   plan_modifiers: [PinStateUnlessGatewayChanges]
-
-gcp_global_access_enabled:
-  # Server-controlled, read-only: present on the Cluster read shape but NOT on
-  # ClusterCreate or ClusterUpdate. The user has no way to set this; the cloud
-  # platform owns the value.
-  computed_only: true
 
 gcp_private_service_connect:
   optional: true
@@ -636,7 +608,6 @@ gcp_private_service_connect:
     global_access_enabled:
       required: true
     status:
-      computed_only: true
       # Plans known-null when the block is disabled (the CP returns no
       # private-link block at all), else UseNonNullStateForUnknown.
       plan_modifiers: [NullWhenPrivateLinkDisabled]
@@ -651,8 +622,6 @@ http_proxy:
   optional: true
   computed: true
   fields:
-    all_urls:
-      computed_only: true
     mtls:
       optional: true
       computed: true
@@ -674,8 +643,6 @@ http_proxy:
         enabled:
           optional: true
           computed: true
-    url:
-      computed_only: true
 
     connections:
       echo_unwrap: true
@@ -713,15 +680,11 @@ http_proxy:
                 - "OneOf{values: sasl|mtls}"
         endpoint:
           plan_modifiers: [ConnectionEndpointFromState]
-id:
-  computed_only: true
 
 kafka_api:
   optional: true
   computed: true
   fields:
-    all_seed_brokers:
-      computed_only: true
     mtls:
       optional: true
       computed: true
@@ -743,8 +706,6 @@ kafka_api:
         enabled:
           optional: true
           computed: true
-    seed_brokers:
-      computed_only: true
 
     connections:
       echo_unwrap: true
@@ -819,7 +780,6 @@ rpsql:
       validator:
         - "ClearedWhenDisabled{enabled: rpsql.enabled}"
     url:
-      computed_only: true
       # Server derives on enable. Same sibling-rise pin as zones: stays unknown
       # across the enable rise so the server value lands, pins prior state every
       # other plan so an enabled cluster reaches an empty steady-state plan
@@ -827,7 +787,6 @@ rpsql:
       # inconsistent-result).
       plan_modifiers: [PinStateUnlessRpsqlEnables]
     version:
-      computed_only: true
       # Same server-sets-on-enable class as url.
       plan_modifiers: [PinStateUnlessRpsqlEnables]
     zones:
@@ -868,6 +827,9 @@ maintenance_window_config:
           computed: true
           optional: true
     unspecified:
+      # Stated because the proto says otherwise: the arm rides ClusterCreate and
+      # ClusterUpdate unmarked, but the control plane rewrites it to anytime, so
+      # a configured value never reads back.
       computed_only: true
       force_type: BoolAttribute
       # Oneof variant of maintenance_window_config — terminal-null whenever
@@ -879,21 +841,14 @@ name:
   required: true
 
 nat_gateways:
-  computed_only: true
   plan_modifiers: [None]
 
 network_id:
   required: true
 
-prometheus:
-  computed_only: true
-
 read_replica_cluster_ids:
   computed: false
   optional: true
-
-redpanda_console:
-  computed_only: true
 
 redpanda_node_count:
   optional: true
@@ -916,8 +871,6 @@ schema_registry:
   optional: true
   computed: true
   fields:
-    all_urls:
-      computed_only: true
     mtls:
       optional: true
       computed: true
@@ -932,8 +885,6 @@ schema_registry:
         principal_mapping_rules:
           computed: false
           optional: true
-    url:
-      computed_only: true
 
     sasl:
       todo: true
@@ -973,11 +924,6 @@ schema_registry:
                 - "OneOf{values: sasl|mtls}"
         endpoint:
           plan_modifiers: [ConnectionEndpointFromState]
-state:
-  computed_only: true
-
-state_description:
-  computed_only: true
 
 throughput_tier:
   required: true
@@ -997,11 +943,9 @@ zones:
   required: true
   validator: AWSZoneIDValidator
 
-
 # --- New proto fields (auto-added by schemagen -todo) ---
 ai_gateway:
   todo: true
-
 
 # --- New proto fields (auto-added by schemagen -todo) ---
 adp_api:
@@ -1009,15 +953,12 @@ adp_api:
 sandbox:
   todo: true
 
-
 # --- New proto fields (auto-added by schemagen -todo) ---
 redpanda_connect:
   optional: true
   computed: true
   plan_modifiers: [UseStateForUnknown]
   fields:
-    version:
-      computed_only: true
     allowed_destination_cidr_ports:
       optional: true
       computed: true
@@ -1033,7 +974,6 @@ redpanda_connect:
           # CP stores 0 but echoes port_end=port_start on read; a known 0 in
           # the plan can never survive apply. Omit port_end for single-port.
           validator: "Int32AtLeast{n: 1}"
-
 
 # --- New proto fields (auto-added by schemagen -todo) ---
 last_upgrade_completed_at:

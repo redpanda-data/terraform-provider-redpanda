@@ -793,7 +793,7 @@ func planField(a *SchemaAttr, fc *FieldConfig, protoByName map[string]*ProtoFiel
 			if fc.FlattenVia != "" {
 				return nil, fmt.Errorf("attribute %q: flatten_from_prev and flatten_via are mutually exclusive (custom flatten cannot be combined with prev override)", a.Name)
 			}
-			if fc.ComputedOnly {
+			if a.Computed && !a.Optional && !a.Required {
 				return nil, fmt.Errorf("attribute %q: flatten_from_prev requires user-writable field — computed_only fields have no user-supplied prev value to restore", a.Name)
 			}
 		}

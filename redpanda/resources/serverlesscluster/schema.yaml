@@ -48,53 +48,6 @@ tags:
   optional: true
   computed: false
 
-id:
-  computed_only: true
-
-state:
-  computed_only: true
-
-kafka_api:
-  computed_only: true
-  fields:
-    seed_brokers:
-      computed_only: true
-    private_seed_brokers:
-      computed_only: true
-
-schema_registry:
-  computed_only: true
-  fields:
-    url:
-      computed_only: true
-    private_url:
-      computed_only: true
-
-dataplane_api:
-  computed_only: true
-  fields:
-    url:
-      computed_only: true
-    private_url:
-      computed_only: true
-
-console_url:
-  computed_only: true
-
-console_private_url:
-  computed_only: true
-
-planned_deletion:
-  computed_only: true
-
-prometheus:
-  computed_only: true
-  fields:
-    url:
-      computed_only: true
-    private_url:
-      computed_only: true
-
 cluster_api_url:
   extra: true
   type: string
@@ -109,11 +62,9 @@ allow_deletion:
   computed: true
   default: false
 
-
 # --- New proto fields (auto-added by schemagen -todo) ---
 ai_gateway:
   todo: true
-
 
 # --- New proto fields (auto-added by schemagen -todo) ---
 quota:

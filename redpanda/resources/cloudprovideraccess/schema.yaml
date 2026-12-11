@@ -26,17 +26,10 @@ aws:
       required: true
       plan_modifiers: [RequiresReplace]
     external_id:
-      computed_only: true
       # AWSCloudProviderAccess is shared with the create message, but
       # external_id is output-only: the server sets it to the organization ID
       # and the public create mapper drops a sent value.
       expand_skip: true
-
-id:
-  computed_only: true
-
-state:
-  computed_only: true
 
 # The control plane never populates status.
 status:

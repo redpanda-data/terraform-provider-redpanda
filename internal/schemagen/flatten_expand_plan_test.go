@@ -1350,3 +1350,18 @@ func TestSingleNestedZeroFold(t *testing.T) {
 		})
 	}
 }
+
+// A field made computed-only without a yaml statement has no user value to
+// restore either.
+func TestFlattenFromPrev_ConflictsWithDerivedComputedOnly(t *testing.T) {
+	cfg := flattenFromPrevTestCfg(map[string]FieldConfig{
+		"description": {FlattenFromPrev: true},
+	})
+	attrs := []SchemaAttr{
+		{Name: "description", AttrType: AttrTypeString, Computed: true},
+	}
+	_, err := PlanFlattenExpand(attrs, cfg, flattenFromPrevTestProto(), "pipelinemodel", "dataplanev1", "buf.build/example", "resource", nil)
+	if err == nil || !strings.Contains(err.Error(), "flatten_from_prev requires") {
+		t.Errorf("expected flatten_from_prev conflict, got: %v", err)
+	}
+}
