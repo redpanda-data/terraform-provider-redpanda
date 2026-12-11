@@ -64,7 +64,7 @@ func descriptionsByPath(attrs []SchemaAttr, parent string, into map[string]strin
 // warning lands on exactly the attributes whose final plan modifiers force
 // replacement, nested ones included, and after the validator sentences.
 func TestMerge_ReplacementWarning_FollowsRequiresReplace(t *testing.T) {
-	attrs, _, _, errs := Merge(replacementProto(), replacementConfig(), "resource", nil)
+	attrs, _, _, errs := Merge(replacementProto(), declareLifecycle(replacementProto(), replacementConfig()), "resource", nil)
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
@@ -91,7 +91,7 @@ func TestMerge_ReplacementWarning_FollowsRequiresReplace(t *testing.T) {
 // unconditional sentence, which would be false for edits the predicate lets
 // through.
 func TestMerge_ReplacementWarning_ConditionalUsesModifierText(t *testing.T) {
-	attrs, _, _, errs := Merge(replacementProto(), replacementConfig(), "resource", nil)
+	attrs, _, _, errs := Merge(replacementProto(), declareLifecycle(replacementProto(), replacementConfig()), "resource", nil)
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}

@@ -122,7 +122,7 @@ func TestMerge_CleanCfg_NoErrors(t *testing.T) {
 			"nested": {},
 		},
 	}
-	_, _, _, errs := Merge(makeDriftProto(), cfg, "resource", nil)
+	_, _, _, errs := Merge(makeDriftProto(), declareLifecycle(makeDriftProto(), cfg), "resource", nil)
 	if len(errs) > 0 {
 		t.Fatalf("expected zero errors for clean cfg; got %v", errs)
 	}

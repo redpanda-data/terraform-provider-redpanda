@@ -98,6 +98,11 @@ func Merge(proto *ProtoMessage, cfg *Config, schemaType string, apiIndex *apides
 
 	sortAttrs(attrs)
 
+	if !mc.isDatasource {
+		for _, path := range attrsWithoutLifecycle(attrs) {
+			mc.errorf("%s: no lifecycle declared: set optional, computed, required or computed_only in yaml, or exclude: or todo: the field out of the schema", path)
+		}
+	}
 	errs = append(errs, cfg.Diagnostics().Failures(reported)...)
 	return attrs, extraImports, stats, errs
 }
