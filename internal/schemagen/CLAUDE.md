@@ -38,6 +38,7 @@ Do not combine `extra`/`deprecated` with a proto-backed field: `merger.go` appen
 - A new upstream field still needs a yaml entry or `todo:` before it ships, server-owned or not; an empty entry (`name: {}`) is enough for a server-owned one.
 - A field the server defaults is `Optional` + `Computed` + `UseStateForUnknown`, not `Optional` with a flatten workaround.
 - `merger.go` returns errors as a hard failure for `cmd/schemagen`; warnings are printed and must be read, never silenced.
+- Every non-fatal finding goes through `cfg.Diagnostics()` (`diagnostics.go`) as `Warnf` or `Infof` with a code naming the check; tests assert on the collected entries. `TestNoDiagnosticBypassesTheCollector` fails on a direct write to a standard stream or a warning-shaped `log` call.
 - A proto field with no yaml entry fails generation on every schema type once the schema's golden exists; datasources default undeclared fields to computed, so without this an unreleased upstream field ships on the next pin bump. `todo:` or `exclude:` is the explicit decision; `-todo` writes the placeholders.
 
 ## Tests
