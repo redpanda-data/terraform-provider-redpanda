@@ -537,8 +537,16 @@ func TestMerge_OneofArms_LifecycleFromWriteShape(t *testing.T) {
 		return SchemaAttr{}
 	}
 
+	// The leaf rides no payload, so it is declared read-only the way cluster
+	// declares cloud_storage's leaves; a settable one fails generation.
+	newCfg := func() *Config {
+		return &Config{Fields: map[string]FieldConfig{
+			"status_arm": {Fields: map[string]FieldConfig{"arn": {ComputedOnly: true}}},
+		}}
+	}
+
 	t.Run("selectable arm loses Computed", func(t *testing.T) {
-		cfg := &Config{}
+		cfg := newCfg()
 		cfg.SetWriteShapeIndex(idx)
 		attrs, _, _, errs := Merge(newProto(), declareLifecycle(newProto(), cfg), "resource", nil)
 		if len(errs) != 0 {
@@ -562,7 +570,7 @@ func TestMerge_OneofArms_LifecycleFromWriteShape(t *testing.T) {
 	// Guards cluster cloud_storage: ".cloud_storage.aws: was null, but now
 	// cty.ObjectVal(...)" if the anchor is dropped.
 	t.Run("server-owned arm keeps Computed", func(t *testing.T) {
-		cfg := &Config{}
+		cfg := newCfg()
 		cfg.SetWriteShapeIndex(idx)
 		attrs, _, _, errs := Merge(newProto(), declareLifecycle(newProto(), cfg), "resource", nil)
 		if len(errs) != 0 {

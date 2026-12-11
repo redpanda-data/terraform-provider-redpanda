@@ -40,6 +40,79 @@ type WriteShapeIndex struct {
 	// one, "absent from that shape" means unknown, not server-owned.
 	hasCreate bool
 	hasUpdate bool
+	// outputOnlyCreate/outputOnlyUpdate hold payload paths at or below a field
+	// that payload's own message marks OUTPUT_ONLY.
+	outputOnlyCreate map[string]bool
+	outputOnlyUpdate map[string]bool
+}
+
+func newWriteShapeIndex() *WriteShapeIndex {
+	return &WriteShapeIndex{
+		create:           map[string]bool{},
+		update:           map[string]bool{},
+		sharedCreate:     map[string]bool{},
+		sharedUpdate:     map[string]bool{},
+		outputOnlyCreate: map[string]bool{},
+		outputOnlyUpdate: map[string]bool{},
+	}
+}
+
+// addPayload indexes one resolved write payload against the read shape.
+func (i *WriteShapeIndex) addPayload(read, payload *ProtoMessage, isUpdate bool) {
+	out, shared, marked := i.create, i.sharedCreate, i.outputOnlyCreate
+	if isUpdate {
+		out, shared, marked = i.update, i.sharedUpdate, i.outputOnlyUpdate
+		i.hasUpdate = true
+	} else {
+		i.hasCreate = true
+	}
+	collectWritePaths(payload, "", out, map[string]bool{}, 0)
+	markSharedSubtrees(read, payload, "", shared, map[string]bool{}, 0)
+	collectOutputOnlyPaths(payload, "", false, marked, map[string]bool{}, 0)
+}
+
+// collectOutputOnlyPaths walks a payload the way collectWritePaths does and
+// records each path that is marked OUTPUT_ONLY or sits below a marked field.
+func collectOutputOnlyPaths(msg *ProtoMessage, prefix string, inherited bool, out, seen map[string]bool, depth int) {
+	if msg == nil || depth > maxWriteShapeDepth {
+		return
+	}
+	key := msg.identityKey()
+	if key == "" {
+		key = msg.Name
+	}
+	if seen[key] {
+		return
+	}
+	seen[key] = true
+	defer delete(seen, key)
+
+	for i := range msg.Fields {
+		f := &msg.Fields[i]
+		path := joinPath(prefix, f.Name)
+		marked := inherited || f.OutputOnly
+		if marked {
+			out[path] = true
+		}
+		if f.Nested != nil {
+			collectOutputOnlyPaths(f.Nested, path, marked, out, seen, depth+1)
+		}
+	}
+}
+
+// OutputOnly reports whether every write payload that carries path marks it,
+// or a field above it, OUTPUT_ONLY. Only the payload's own message is read. A
+// marking on the read message describes the echo and says nothing about
+// whether the payload field is writable: cloudv2 marks Cluster.http_proxy
+// OUTPUT_ONLY while ClusterCreate.http_proxy is settable.
+func (i *WriteShapeIndex) OutputOnly(path string) bool {
+	if i == nil || (!i.create[path] && !i.update[path]) {
+		return false
+	}
+	if i.create[path] && !i.outputOnlyCreate[path] {
+		return false
+	}
+	return !i.update[path] || i.outputOnlyUpdate[path]
 }
 
 // SettableAuthoritative reports whether diffing can decide Settable for path.
@@ -77,13 +150,13 @@ func (i *WriteShapeIndex) Settable(path string) bool {
 	return i.create[path] || i.update[path]
 }
 
-// Updatable reports whether path appears on the update shape. Drives
-// RequiresReplace.
+// Updatable reports whether the update payload accepts path: it carries the
+// path and does not mark it OUTPUT_ONLY. Drives RequiresReplace.
 func (i *WriteShapeIndex) Updatable(path string) bool {
 	if i == nil {
 		return false
 	}
-	return i.update[path]
+	return i.update[path] && !i.outputOnlyUpdate[path]
 }
 
 // Known reports whether any write shape resolved. Callers must not read
@@ -98,15 +171,15 @@ func (i *WriteShapeIndex) HasCreate() bool { return i != nil && i.hasCreate }
 // HasUpdate reports whether an update payload resolved.
 func (i *WriteShapeIndex) HasUpdate() bool { return i != nil && i.hasUpdate }
 
-// TopLevelUpdatePaths returns the update-shape paths with no parent, the
-// granularity the update-mask contract works at.
+// TopLevelUpdatePaths returns the paths with no parent that the update payload
+// accepts, the granularity the update-mask contract works at.
 func (i *WriteShapeIndex) TopLevelUpdatePaths() map[string]bool {
 	out := map[string]bool{}
 	if i == nil {
 		return out
 	}
 	for p := range i.update {
-		if !strings.Contains(p, ".") {
+		if !strings.Contains(p, ".") && !i.outputOnlyUpdate[p] {
 			out[p] = true
 		}
 	}
@@ -129,12 +202,7 @@ func (i *WriteShapeIndex) UpdatePaths() map[string]bool {
 // payloads expose. Payload resolution reuses inferRPCPayload so this agrees
 // with the Expand planner and the rule bridge.
 func BuildWriteShapeIndex(read *ProtoMessage, cfg *Config, lookup ProtoLookup) *WriteShapeIndex {
-	idx := &WriteShapeIndex{
-		create:       map[string]bool{},
-		update:       map[string]bool{},
-		sharedCreate: map[string]bool{},
-		sharedUpdate: map[string]bool{},
-	}
+	idx := newWriteShapeIndex()
 	if cfg == nil || cfg.API == nil || lookup == nil {
 		return idx
 	}
@@ -143,15 +211,7 @@ func BuildWriteShapeIndex(read *ProtoMessage, cfg *Config, lookup ProtoLookup) *
 		if msg == nil {
 			continue
 		}
-		out, shared := idx.create, idx.sharedCreate
-		if rpc == cfg.API.Update {
-			out, shared = idx.update, idx.sharedUpdate
-			idx.hasUpdate = true
-		} else {
-			idx.hasCreate = true
-		}
-		collectWritePaths(msg, "", out, map[string]bool{}, 0)
-		markSharedSubtrees(read, msg, "", shared, map[string]bool{}, 0)
+		idx.addPayload(read, msg, rpc == cfg.API.Update)
 	}
 	return idx
 }
@@ -309,11 +369,14 @@ func statePinModifier(names []string) string {
 }
 
 // warnWriteShapeDisagreements reports attributes whose lifecycle contradicts
-// the write shape: a read-only attribute the payload accepts, or a user-settable
-// one no payload carries. Diagnostic only: the yaml stays authoritative.
+// the write shape. A user-settable attribute the API cannot accept fails
+// generation: either no payload carries it, or every payload that does marks
+// it OUTPUT_ONLY. A read-only attribute the payload accepts only warns.
 //
 // Synthetic attributes have no proto path to check. The identity field rides
-// the update payload to address the row, not as a mutable field.
+// the update payload to address the row, not as a mutable field. An
+// updatable_out_of_band attribute is written by a side RPC, and so is
+// everything below it.
 func warnWriteShapeDisagreements(attrs []SchemaAttr, fields map[string]FieldConfig, idx *WriteShapeIndex, mc *mergeCtx, parentPath, identity string) {
 	for i := range attrs {
 		a := &attrs[i]
@@ -325,18 +388,24 @@ func warnWriteShapeDisagreements(attrs []SchemaAttr, fields map[string]FieldConf
 		if parentPath == "" && protoKey(a, fc) == identity {
 			continue
 		}
-		if !idx.SettableAuthoritative(path) || (fc != nil && fc.UpdatableOutOfBand) {
+		if fc != nil && fc.UpdatableOutOfBand {
+			continue
+		}
+		userSettable := a.Optional || a.Required
+		if userSettable && idx.OutputOnly(path) {
+			mc.errorf("write-shape %s.%s: user-settable but %q is OUTPUT_ONLY on every write payload that carries it — the server discards the value; declare it computed_only, or updatable_out_of_band when a side RPC writes it", mc.resourceLabel, path, path)
+		}
+		if !idx.SettableAuthoritative(path) {
 			warnWriteShapeDisagreements(a.NestedAttrs, childFields(fc), idx, mc, path, identity)
 			continue
 		}
 		settable := idx.Settable(path)
 		switch {
-		case a.Computed && !a.Optional && !a.Required && settable:
+		case a.Computed && !a.Optional && !a.Required && settable && !idx.OutputOnly(path):
 			mc.warnf("WARN write-shape %s.%s: read-only but %q is on a write payload — the annotation may be unnecessary\n",
 				mc.resourceLabel, path, path)
-		case (a.Optional || a.Required) && !settable:
-			mc.warnf("WARN write-shape %s.%s: user-settable but %q is on no write payload — it cannot be sent\n",
-				mc.resourceLabel, path, path)
+		case userSettable && !settable:
+			mc.errorf("write-shape %s.%s: user-settable but %q is on no write payload — it cannot be sent; declare it computed_only, or updatable_out_of_band when a side RPC writes it", mc.resourceLabel, path, path)
 		default:
 		}
 		warnWriteShapeDisagreements(a.NestedAttrs, childFields(fc), idx, mc, path, identity)
@@ -347,7 +416,7 @@ func warnWriteShapeDisagreements(attrs []SchemaAttr, fields map[string]FieldConf
 // a leaf by its own path, an object by any descendant leaf.
 func attrHasSettableLeaf(a *SchemaAttr, path string, idx *WriteShapeIndex) bool {
 	if len(a.NestedAttrs) == 0 {
-		return idx.Settable(path)
+		return idx.Settable(path) && !idx.OutputOnly(path)
 	}
 	for i := range a.NestedAttrs {
 		child := &a.NestedAttrs[i]
