@@ -42,27 +42,23 @@ customer_managed_resources:
   optional: true
   computed: false
   fields:
-    # RequiresReplace sits on the leaves: the update mask is applied per leaf,
-    # which is where the generator checks coverage against the update shape.
+    # RequiresReplace sits on the leaves and is derived: the update mask is
+    # applied per leaf, and the generator marks each one the update shape lacks.
     aws:
       optional: true
       fields:
         management_bucket:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         dynamodb_table:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         vpc:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         private_subnets:
           fields:
-            arns:
-              plan_modifiers: [RequiresReplace]
+            arns: {}
         # Write-once on the control plane: settable on a network that has none,
         # never changed or cleared afterwards. The modifier in plan_modifiers.go
         # carries the rule; the fake mirrors it on UpdateNetwork.
@@ -77,19 +73,16 @@ customer_managed_resources:
       computed: false
       fields:
         network_name:
-          plan_modifiers: [RequiresReplace]
           validator:
             - GCPResourceName
             - "LengthAtMost{n: 62}"
         network_project_id:
-          plan_modifiers: [RequiresReplace]
           validator:
             - GCPResourceName
             - "LengthAtMost{n: 30}"
         management_bucket:
           fields:
-            name:
-              plan_modifiers: [RequiresReplace]
+            name: {}
 
     azure:
       optional: true
@@ -97,83 +90,64 @@ customer_managed_resources:
       fields:
         management_bucket:
           fields:
-            storage_account_name:
-              plan_modifiers: [RequiresReplace]
-            storage_container_name:
-              plan_modifiers: [RequiresReplace]
+            storage_account_name: {}
+            storage_container_name: {}
             # The public read mapper always reports this block, with an empty
             # name when create omitted it, so it cannot be optional.
             resource_group:
               required: true
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
         vnet:
           fields:
-            name:
-              plan_modifiers: [RequiresReplace]
+            name: {}
             resource_group:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
         subnets:
           fields:
             rp_agent:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             rp_0_pods:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             rp_0_vnet:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             rp_1_pods:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             rp_1_vnet:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             rp_2_pods:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             rp_2_vnet:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             rp_connect_pods:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             rp_connect_vnet:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             sys_pods:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             sys_vnet:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             rp_egress_vnet:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             kafka_connect_pods:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             kafka_connect_vnet:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
 
 # Response-only fields (present on Network but not NetworkCreate). The
 # per-RPC payload-type divergence pass skips these automatically when

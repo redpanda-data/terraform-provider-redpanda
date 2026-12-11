@@ -191,40 +191,31 @@ customer_managed_resources:
       fields:
         agent_instance_profile:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         cloud_storage_bucket:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         cluster_security_group:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         connectors_node_group_instance_profile:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         connectors_security_group:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         k8s_cluster_role:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         node_security_group:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         permissions_boundary_policy:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         redpanda_agent_security_group:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         # Plain Optional, not Computed: leaving a block out of the config
         # clears it under its message mask key, which is the only way a
         # configuration turns Redpanda Connect off. The control plane enables
@@ -240,20 +231,16 @@ customer_managed_resources:
             arn: {}
         redpanda_node_group_instance_profile:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         redpanda_node_group_security_group:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         utility_node_group_instance_profile:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         utility_security_group:
           fields:
-            arn:
-              plan_modifiers: [RequiresReplace]
+            arn: {}
         # Redpanda SQL BYOVPC infrastructure: only meaningful when rpsql is
         # enabled, so optional unlike the required siblings.
         rpsql_node_group_instance_profile:
@@ -283,27 +270,22 @@ customer_managed_resources:
       fields:
         agent_service_account:
           fields:
-            email:
-              plan_modifiers: [RequiresReplace]
+            email: {}
         connector_service_account:
           fields:
-            email:
-              plan_modifiers: [RequiresReplace]
+            email: {}
         console_service_account:
           fields:
-            email:
-              plan_modifiers: [RequiresReplace]
+            email: {}
         gke_service_account:
           fields:
-            email:
-              plan_modifiers: [RequiresReplace]
+            email: {}
         psc_nat_subnet_name:
           computed: false
           optional: true
         redpanda_cluster_service_account:
           fields:
-            email:
-              plan_modifiers: [RequiresReplace]
+            email: {}
         # Redpanda SQL BYOVPC infrastructure: only meaningful when rpsql is
         # enabled, so optional unlike the required siblings.
         rpsql_api_service_account:
@@ -335,22 +317,17 @@ customer_managed_resources:
         subnet:
           fields:
             k8s_master_ipv4_range:
-              plan_modifiers: [RequiresReplace]
               required: true
-            name:
-              plan_modifiers: [RequiresReplace]
+            name: {}
             secondary_ipv4_range_pods:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             secondary_ipv4_range_services:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
         tiered_storage_bucket:
           fields:
-            name:
-              plan_modifiers: [RequiresReplace]
+            name: {}
 
         psc_v2_nat_subnet_name:
           todo: true
@@ -373,10 +350,10 @@ customer_managed_resources:
           optional: true
           fields:
             email: {}
-    # RequiresReplace on the arm as well as on every leaf: the framework skips
-    # nested modifiers when the planned parent is null, so the arm-level marker
-    # is what covers removing an optional block, and the control plane has no
-    # Azure update arm to carry one in place anyway.
+    # RequiresReplace on the arm as well as the derived one on every leaf: the
+    # framework skips nested modifiers when the planned parent is null, so the
+    # arm-level marker is what covers removing an optional block, and the
+    # control plane has no Azure update arm to carry one in place anyway.
     azure:
       computed: false
       optional: true
@@ -386,95 +363,75 @@ customer_managed_resources:
           fields:
             redpanda_resource_group:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             storage_resource_group:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             iam_resource_group:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
         user_assigned_identities:
           fields:
             agent_user_assigned_identity:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             aks_user_assigned_identity:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             redpanda_cluster_assigned_identity:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             cert_manager_assigned_identity:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             external_dns_assigned_identity:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             redpanda_console_assigned_identity:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             kafka_connect_assigned_identity:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             redpanda_connect_assigned_identity:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             redpanda_connect_api_assigned_identity:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             redpanda_operator_assigned_identity:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
         tiered_cloud_storage:
           fields:
-            storage_account_name:
-              plan_modifiers: [RequiresReplace]
-            storage_container_name:
-              plan_modifiers: [RequiresReplace]
+            storage_account_name: {}
+            storage_container_name: {}
             # The proto leaves resource_group optional and the control plane
             # echoes it nil when unset, so it stays optional and not computed.
             resource_group:
               computed: false
               optional: true
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
         key_vaults:
           fields:
             management_vault:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
             console_vault:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
         security_groups:
           fields:
             redpanda_security_group:
               fields:
-                name:
-                  plan_modifiers: [RequiresReplace]
+                name: {}
         cidrs:
           fields:
             # No buf.validate rule on the proto; the format regex is the only
             # plan-time check. CIDRBlock is the network-level validator and
             # cross-checks a sibling, which cannot resolve from inside cidrs.
             aks_service_cidr:
-              plan_modifiers: [RequiresReplace]
               validator: CIDRBlockRegex
 
 # Desired-state input: present on ClusterCreate/ClusterUpdate only, never on the

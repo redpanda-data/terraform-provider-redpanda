@@ -578,26 +578,49 @@ func protoBacked(a *SchemaAttr, fc *FieldConfig) bool {
 	return fc != nil && (fc.FromProto != "" || fc.ExpandProtoName != "")
 }
 
-// warnNestedRequiresReplace flags nested user-settable attributes that the
-// update payload does not carry: changing one cannot round-trip in place, so it
-// needs RequiresReplace. Top-level attrs are covered by the mask contract.
-func warnNestedRequiresReplace(attrs []SchemaAttr, fields map[string]FieldConfig, idx *WriteShapeIndex, mc *mergeCtx, parentPath string) {
+// deriveNestedRequiresReplace marks every nested user-settable leaf the
+// update payload does not carry with RequiresReplace: a change to it cannot be
+// sent in place. Top-level attributes are covered by the mask contract. Only
+// leaves are marked, because the update mask applies per leaf and a container
+// whose leaves are each covered needs no marker of its own. A yaml
+// RequiresReplace that restates the payload fails generation.
+//
+// A leaf whose yaml states a modifier that decides replacement or state for
+// itself (a conditional replace, a write-once rule, None) is reported and
+// left alone: a plain marker beside it would undo the condition, or replace
+// on every plan once None has kept the state pin off.
+func deriveNestedRequiresReplace(attrs []SchemaAttr, fields map[string]FieldConfig, idx *WriteShapeIndex, mc *mergeCtx, parentPath string) {
 	for i := range attrs {
 		a := &attrs[i]
 		fc := entryFor(fields, a)
-		if !protoBacked(a, fc) {
+		if !protoBacked(a, fc) || (fc != nil && fc.UpdatableOutOfBand) {
 			continue
 		}
 		path := joinPath(parentPath, writeKey(a, fc))
-		// Leaves only: the update mask is applied per leaf, and a container whose
-		// leaves are each covered needs no marker of its own.
-		if parentPath != "" && len(a.NestedAttrs) == 0 && (a.Optional || a.Required) && idx.UpdatableAuthoritative(path) &&
-			!idx.Updatable(path) && !hasRequiresReplace(a.PlanModifierNames) {
-			mc.diags.Warnf("nested-rr", "%s.%s: settable but absent from the update payload and missing RequiresReplace",
-				mc.resourceLabel, path)
+		if parentPath != "" && len(a.NestedAttrs) == 0 && (a.Optional || a.Required) && idx.UpdatableAuthoritative(path) && !idx.Updatable(path) {
+			switch {
+			case fc != nil && hasRequiresReplace(fc.PlanModifiers):
+				mc.errorf("yaml %s: plan_modifiers RequiresReplace is redundant: the update payload does not carry %q and the attribute is generated with it; remove it", path, path)
+			case statesOwnModifier(a.PlanModifierNames):
+				mc.diags.Warnf("nested-rr", "%s.%s: settable but absent from the update payload, and its own plan modifier decides replacement, so none is derived",
+					mc.resourceLabel, path)
+			case !hasRequiresReplace(a.PlanModifierNames):
+				a.PlanModifierNames = append(a.PlanModifierNames, modRequiresReplace)
+			}
 		}
-		warnNestedRequiresReplace(a.NestedAttrs, childFields(fc), idx, mc, path)
+		deriveNestedRequiresReplace(a.NestedAttrs, childFields(fc), idx, mc, path)
 	}
+}
+
+// statesOwnModifier reports a modifier other than the plain marker and the
+// state pins, which only fill an unknown and leave replacement to the marker.
+func statesOwnModifier(names []string) bool {
+	for _, n := range names {
+		if n != modRequiresReplace && n != modUseStateForUnknown && n != modUseStateForUnknownIfParentInState {
+			return true
+		}
+	}
+	return false
 }
 
 func hasRequiresReplace(names []string) bool {

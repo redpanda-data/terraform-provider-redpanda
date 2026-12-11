@@ -73,7 +73,7 @@ func Merge(proto *ProtoMessage, cfg *Config, schemaType string, apiIndex *apides
 		applyOneofArmLifecycle(attrs, cfg.Fields, cfg.WriteShapeIndex(), "")
 		checkOneofArmOverrides(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
 		warnWriteShapeDisagreements(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "", UpdateContractIdentityProtoField(cfg))
-		warnNestedRequiresReplace(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
+		deriveNestedRequiresReplace(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
 		deriveSensitive(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
 	}
 	checkSecrets(attrs, cfg.Fields, cfg.SecretsPolicy(), mc, "", "")
