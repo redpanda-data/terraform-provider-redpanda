@@ -198,7 +198,12 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 	if err != nil {
 		return fmt.Errorf("loading secrets policy: %w", err)
 	}
+	statePins, err := schemagen.LoadStatePinPolicy(filepath.Join(filepath.Dir(filepath.Dir(configPath)), "codegen.yaml"))
+	if err != nil {
+		return fmt.Errorf("loading state pin policy: %w", err)
+	}
 	cfg.SetSecretsPolicy(secrets)
+	cfg.SetStatePinPolicy(statePins)
 
 	// The golden records which uncovered fields we already accept as generated
 	// with default treatment, so it filters both the -todo write and the plain
@@ -230,6 +235,7 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 			}
 			cfg.SetDiagnostics(diags)
 			cfg.SetSecretsPolicy(secrets)
+			cfg.SetStatePinPolicy(statePins)
 		}
 	}
 
@@ -263,11 +269,14 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 		if err := schemagen.BridgeWriteShapeRules(proto, cfg, schemaType, protoLookup); err != nil {
 			return fmt.Errorf("bridge write-shape validate rules: %w", err)
 		}
+		if err := diagnosedFailures(diags); err != nil {
+			return err
+		}
 	}
 	if err := resolveMaskContract(cfg); err != nil {
 		return err
 	}
-	// Resources without a hand-maintained contract get a WarnOnly contract
+	// Resources without a hand-maintained contract get a CheckOnly contract
 	// derived from their update payload proto, so RequiresReplace markers are
 	// checked against the real update surface (both directions) without
 	// mutating generated output. The identity field is excluded: it rides the
@@ -285,7 +294,7 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 				fc := cfg.Fields[name]
 				topLevel[schemagen.EntryWriteKey(name, &fc)] = true
 			}
-			cfg.SetMaskContract(&schemagen.MaskContract{TopLevel: topLevel, WarnOnly: true})
+			cfg.SetMaskContract(&schemagen.MaskContract{TopLevel: topLevel, CheckOnly: true})
 		}
 	}
 
@@ -298,6 +307,9 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 	}
 	log.Printf("Merged into %d attributes", len(attrs))
 	verifyClusterMaskPaths(cfg, attrs)
+	if err := diagnosedFailures(diags); err != nil {
+		return err
+	}
 	if schemaType != schemagen.SchemaTypeDatasource {
 		if missing := schemagen.AttrsWithoutLifecycle(attrs); len(missing) > 0 {
 			for _, m := range missing {
@@ -483,6 +495,20 @@ func run(cloudv2Root, protoPkg, messageName, configPath, funcName, schemaType, o
 		if stale := secrets.Unused(cfg.APISchema); len(stale) > 0 {
 			return fmt.Errorf("codegen.yaml secrets: %s: the entry excuses nothing: the attribute is gone, renamed, or no longer needs it; remove the entry", strings.Join(stale, ", "))
 		}
+	}
+	if schemaType != schemagen.SchemaTypeDatasource && cfg.APISchema != "" {
+		if stale := statePins.Unused(cfg.APISchema); len(stale) > 0 {
+			return fmt.Errorf("codegen.yaml state_pins: %s: the entry excuses nothing: the pin is gone, renamed, or now agrees with the generator; remove the entry", strings.Join(stale, ", "))
+		}
+	}
+	return nil
+}
+
+// diagnosedFailures fails the run on any error-severity finding a check
+// outside the merge recorded; the collector has already printed each one.
+func diagnosedFailures(diags *schemagen.Diagnostics) error {
+	if n := len(diags.Failures(0)); n > 0 {
+		return fmt.Errorf("schemagen: %d generation error(s), each listed above", n)
 	}
 	return nil
 }

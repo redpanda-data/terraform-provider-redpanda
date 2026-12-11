@@ -54,12 +54,9 @@ func TestMerge_TimestampEntryIsCollected(t *testing.T) {
 		"nested":     {ComputedOnly: true},
 		"created_at": {ComputedOnly: true},
 	}}
-	d := collected(t, cfg)
-	if _, _, _, errs := Merge(makeDriftProto(), cfg, "resource", nil); len(errs) != 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-	if !hasDiagnostic(d, SeverityWarn, "timestamp", "created_at") {
-		t.Errorf("want a timestamp warning naming created_at, got %v", d.Entries())
+	collected(t, cfg)
+	if _, _, _, errs := Merge(makeDriftProto(), cfg, "resource", nil); !errorsMention(errs, "timestamp", "created_at") {
+		t.Errorf("want a timestamp error naming created_at, got %v", errs)
 	}
 }
 
@@ -73,12 +70,9 @@ func TestMerge_SyntheticTimestampEntryIsCollected(t *testing.T) {
 			"note":       {Optional: &yes, Type: "string"},
 		}},
 	}}
-	d := collected(t, cfg)
-	if _, _, _, errs := Merge(makeDriftProto(), cfg, "resource", nil); len(errs) != 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-	if !hasDiagnostic(d, SeverityWarn, "timestamp", `"extras.updated_at"`) {
-		t.Errorf("want a timestamp warning naming extras.updated_at, got %v", d.Entries())
+	collected(t, cfg)
+	if _, _, _, errs := Merge(makeDriftProto(), cfg, "resource", nil); !errorsMention(errs, "timestamp", `"extras.updated_at"`) {
+		t.Errorf("want a timestamp error naming extras.updated_at, got %v", errs)
 	}
 }
 
@@ -106,8 +100,8 @@ func TestBridgeWriteShapeRules_ShapeMismatchIsCollected(t *testing.T) {
 	if err := BridgeWriteShapeRules(read, cfg, "resource", lookup); err != nil {
 		t.Fatalf("BridgeWriteShapeRules: %v", err)
 	}
-	if !hasDiagnostic(d, SeverityWarn, "rule-bridge", "mode") {
-		t.Errorf("want a rule-bridge warning for mode, whose cardinality differs between the shapes, got %v", d.Entries())
+	if !hasDiagnostic(d, SeverityError, "rule-bridge", "mode") || len(d.Failures(0)) != 1 {
+		t.Errorf("want a rule-bridge failure for mode, whose cardinality differs between the shapes, got %v", d.Entries())
 	}
 }
 
@@ -119,12 +113,9 @@ func TestMerge_RepeatedRuleOnNonListIsCollected(t *testing.T) {
 	cfg := &Config{Fields: map[string]FieldConfig{
 		"labels": {Optional: &yes, ForceType: AttrTypeString},
 	}}
-	d := collected(t, cfg)
-	if _, _, _, errs := Merge(proto, cfg, "resource", nil); len(errs) != 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-	if !hasDiagnostic(d, SeverityWarn, "repeated-rule", "labels") {
-		t.Errorf("want a repeated-rule warning for labels, got %v", d.Entries())
+	collected(t, cfg)
+	if _, _, _, errs := Merge(proto, cfg, "resource", nil); !errorsMention(errs, "repeated-rule", "labels") {
+		t.Errorf("want a repeated-rule error for labels, got %v", errs)
 	}
 }
 

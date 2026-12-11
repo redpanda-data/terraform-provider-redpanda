@@ -96,7 +96,15 @@ func classifierReason(ancestors []ancestorFrame, leafIsUserInput bool, verdict s
 	return "all ancestors are always-set (Required or computed_only)"
 }
 
-func diagnoseOverride(diags *Diagnostics, resourceLabel, fieldPath string, modifiers []string, ancestors []ancestorFrame, leafIsUserInput, leafIsCollection bool) {
+// diagnoseOverride judges a yaml state pin against the one the generator
+// picks. derived says the generator adds its pick to this attribute, which it
+// does only for a computed attribute with no default; a yaml pin equal to it
+// and listed alone is then a restatement and fails generation. Where nothing
+// is derived the yaml pin is the only one and passes, and beside another
+// modifier it fixes the order or stands in for a pin that modifier keeps off.
+// A pin that differs from the pick fails unless codegen.yaml acknowledges it.
+func diagnoseOverride(mc *mergeCtx, fieldPath string, modifiers []string, leafIsUserInput, leafIsCollection, derived bool) {
+	resourceLabel, ancestors := mc.resourceLabel, mc.ancestors
 	var hasUseState, hasUseNonNull bool
 	for _, m := range modifiers {
 		switch m {
@@ -112,9 +120,7 @@ func diagnoseOverride(diags *Diagnostics, resourceLabel, fieldPath string, modif
 		return
 	}
 	if hasUseState && hasUseNonNull {
-		diags.Warnf("classifier",
-			"%s.%s: plan_modifiers lists both UseStateForUnknown and UseNonNullStateForUnknown — choose one",
-			resourceLabel, fieldPath)
+		mc.errorf("yaml %s: plan_modifiers lists both UseStateForUnknown and UseNonNullStateForUnknown; choose one", fieldPath)
 		return
 	}
 	expected := chooseStateModifier(ancestors, leafIsUserInput, leafIsCollection)
@@ -124,14 +130,16 @@ func diagnoseOverride(diags *Diagnostics, resourceLabel, fieldPath string, modif
 	}
 	reason := classifierReason(ancestors, leafIsUserInput, expected)
 	if got == expected {
-		diags.Infof("classifier",
-			"%s.%s: plan_modifiers=[%s] matches classifier (%s) — override is redundant, can be removed",
-			resourceLabel, fieldPath, got, reason)
+		if derived && len(modifiers) == 1 {
+			mc.errorf("yaml %s: plan_modifiers %s is redundant: the generator adds it (%s); remove it", fieldPath, got, reason)
+		}
 		return
 	}
-	diags.Warnf("classifier",
-		"%s.%s: plan_modifiers=[%s] conflicts with classifier (expected %s — %s); keep only if intentional",
-		resourceLabel, fieldPath, got, expected, reason)
+	if mc.statePins.allows(resourceLabel, fieldPath) {
+		return
+	}
+	mc.errorf("yaml %s: plan_modifiers %s disagrees with the generator's pick, %s (%s); remove it, or acknowledge it with a reason under state_pins in codegen.yaml",
+		fieldPath, got, expected, reason)
 }
 
 const classifierUnknownLabel = "<unknown>"

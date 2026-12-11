@@ -344,7 +344,7 @@ func inferRPCPayload(rpc *RPCConfig, lookup ProtoLookup) error {
 // payload message when one is conventionally present (e.g. ClusterUpdate inside
 // UpdateClusterRequest), otherwise the request message itself (e.g.
 // UpdateServerlessClusterRequest, whose own fields ARE the update surface).
-// FieldMask fields are excluded. cmd/schemagen turns this into a WarnOnly
+// FieldMask fields are excluded. cmd/schemagen turns this into a CheckOnly
 // MaskContract for resources without a hand-maintained one.
 func ResolveUpdateContractFields(cfg *Config, lookup ProtoLookup) (map[string]bool, bool) {
 	idx := BuildWriteShapeIndex(nil, cfg, lookup)

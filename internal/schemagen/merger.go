@@ -28,12 +28,14 @@ import (
 // missing from_proto field, unknown validator) and cmd/schemagen fails hard.
 // Description precedence, highest first: scopedDescriptions, then apiIndex
 // (only when apiIndex and cfg.APISchema are both set), then descriptions.go.
-// Warnings and informational findings go to cfg.Diagnostics().
+// Warnings and informational findings go to cfg.Diagnostics(); an
+// error-severity finding recorded there during the merge is returned too.
 func Merge(proto *ProtoMessage, cfg *Config, schemaType string, apiIndex *apidesc.Index) (attrs []SchemaAttr, extraImports []string, stats apidesc.Stats, errs []error) {
 	opts := mapOptions{
 		computedDefault:  cfg.ComputedDefault,
 		deriveValidators: schemaType != SchemaTypeDatasource,
 	}
+	reported := cfg.Diagnostics().Len()
 	attrs = mapProtoFields(proto, "", opts)
 
 	applyTimestampDeny(&attrs)
@@ -61,6 +63,7 @@ func Merge(proto *ProtoMessage, cfg *Config, schemaType string, apiIndex *apides
 		apiWriteSchemas:  cfg.APIWriteSchemas,
 		writeShape:       cfg.WriteShapeIndex(),
 		diags:            cfg.Diagnostics(),
+		statePins:        cfg.statePins,
 	}
 	if !mc.isDatasource {
 		deriveRequired(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
@@ -70,7 +73,6 @@ func Merge(proto *ProtoMessage, cfg *Config, schemaType string, apiIndex *apides
 
 	if !mc.isDatasource {
 		reportLooserThanCreate(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
-		applyOneofArmLifecycle(attrs, cfg.Fields, cfg.WriteShapeIndex(), "")
 		checkOneofArmOverrides(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
 		warnWriteShapeDisagreements(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "", UpdateContractIdentityProtoField(cfg))
 		deriveNestedRequiresReplace(attrs, cfg.Fields, cfg.WriteShapeIndex(), mc, "")
@@ -96,6 +98,7 @@ func Merge(proto *ProtoMessage, cfg *Config, schemaType string, apiIndex *apides
 
 	sortAttrs(attrs)
 
+	errs = append(errs, cfg.Diagnostics().Failures(reported)...)
 	return attrs, extraImports, stats, errs
 }
 
@@ -195,6 +198,7 @@ type mergeCtx struct {
 	extraImports     *[]string
 	isDatasource     bool
 	errs             *[]error
+	statePins        *StatePinPolicy
 	deriveValidators bool
 	ancestors        []ancestorFrame
 	resourceLabel    string
@@ -223,7 +227,7 @@ func applyFieldConfigs(attrs *[]SchemaAttr, fields map[string]FieldConfig, proto
 		path := joinPath(parentPath, name)
 
 		if deniedTimestampFields[name] {
-			mc.diags.Warnf("timestamp", "yaml entry %q references a server-managed timestamp field that is globally excluded: drop it", path)
+			mc.errorf("timestamp: yaml entry %q references a server-managed timestamp field that is globally excluded: drop it", path)
 			continue
 		}
 
@@ -319,14 +323,6 @@ func applyFieldConfigs(attrs *[]SchemaAttr, fields map[string]FieldConfig, proto
 		}
 
 		applyFieldConfig(attr, path, fc, mc)
-
-		if mc.deriveValidators && !fc.SkipProtoValidation {
-			if pf := protoCtx.FindField(name); pf != nil && pf.ValidateRules.GetRequired() {
-				if fc.Optional != nil && *fc.Optional && !fc.ComputedOnly {
-					mc.errorf("yaml %s: proto declares (buf.validate.field).required = true but yaml sets optional: true — drop the override; a server-populated value needs no lifecycle statement when no write payload accepts it, and computed_only when one does", path)
-				}
-			}
-		}
 
 		if len(fc.Fields) > 0 {
 			mc.ancestors = append(mc.ancestors, frameForAttr(attr))
@@ -503,7 +499,7 @@ func applyFieldConfig(attr *SchemaAttr, path string, fc FieldConfig, mc *mergeCt
 	}
 
 	if len(fc.PlanModifiers) > 0 && !mc.isDatasource {
-		diagnoseOverride(mc.diags, mc.resourceLabel, path, fc.PlanModifiers, mc.ancestors, attr.Optional && attr.Computed, isCollectionAttrType(attr.AttrType))
+		diagnoseOverride(mc, path, fc.PlanModifiers, attr.Optional && attr.Computed, isCollectionAttrType(attr.AttrType), attr.Computed && attr.Default == "" && fc.Default == nil)
 	}
 
 	if fc.Sensitive {
@@ -546,7 +542,7 @@ func applySyntheticFields(attrs *[]SchemaAttr, fields map[string]FieldConfig, pa
 			continue
 		}
 		if deniedTimestampFields[name] {
-			mc.diags.Warnf("timestamp", "yaml entry %q references a server-managed timestamp field that is globally excluded: drop it", path)
+			mc.errorf("timestamp: yaml entry %q references a server-managed timestamp field that is globally excluded: drop it", path)
 			continue
 		}
 		*attrs = append(*attrs, syntheticTree(name, fc, path, mc))

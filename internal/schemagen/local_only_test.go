@@ -15,7 +15,6 @@
 package schemagen
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -64,16 +63,21 @@ func TestMerge_LocalOnlyValidatorErrorNamesTheFullPath(t *testing.T) {
 
 func TestMerge_LocalOnlyAttributeDirectives(t *testing.T) {
 	yes := true
-	attrs, d, errs := mergeLocalOnly(t, map[string]FieldConfig{
+	attrs, _, errs := mergeLocalOnly(t, map[string]FieldConfig{
 		"local": {
 			Extra: true, Type: "string", Optional: &yes, Computed: &yes, Sensitive: true,
 			Default: "x", DeprecationMessage: "use name", FlattenSkip: true,
 			PlanModifiers: []string{modUseStateForUnknown}, Validator: "Password",
 		},
-		"fixed": {Extra: true, Type: "bool", Required: true},
-		"owned": {Extra: true, Type: "string", ComputedOnly: true},
+		"fixed":  {Extra: true, Type: "bool", Required: true},
+		"owned":  {Extra: true, Type: "string", ComputedOnly: true},
+		"pinned": {Extra: true, Type: "string", Optional: &yes, Computed: &yes, PlanModifiers: []string{modUseNonNullStateForUnknown}},
 	})
-	if len(errs) != 0 {
+	// The one expected error is the diagnosis of pinned, counted below.
+	if len(errs) != 1 {
+		t.Fatalf("state-modifier diagnosis ran %d times for pinned, want 1: %v", len(errs), errs)
+	}
+	if !errorsMention(errs, "yaml pinned", "disagrees") {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
 	local := findAttrNamed(attrs, "local")
@@ -87,15 +91,6 @@ func TestMerge_LocalOnlyAttributeDirectives(t *testing.T) {
 	}
 	if owned := findAttrNamed(attrs, "owned"); !owned.Computed || owned.Optional || owned.Required {
 		t.Errorf("owned = %+v", *owned)
-	}
-	n := 0
-	for _, line := range rendered(d) {
-		if strings.Contains(line, "classifier") && strings.Contains(line, "Thing.local") {
-			n++
-		}
-	}
-	if n != 1 {
-		t.Errorf("state-modifier diagnosis ran %d times for local, want 1: %v", n, rendered(d))
 	}
 }
 

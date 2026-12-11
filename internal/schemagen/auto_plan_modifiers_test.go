@@ -322,9 +322,9 @@ func TestMerge_MaskContract_ComposesWithStateModifier(t *testing.T) {
 	}
 }
 
-// TestMerge_MaskContract_NoDoubleAddAndAliases: existing RequiresReplace*
-// names are not duplicated; extra attrs match the contract via from_proto;
-// pure synthetics are skipped.
+// TestMerge_MaskContract_NoDoubleAddAndAliases: an out-of-contract attribute
+// gets one RequiresReplace beside whatever conditional it states; extra attrs
+// match the contract via from_proto; pure synthetics are skipped.
 func TestMerge_MaskContract_NoDoubleAddAndAliases(t *testing.T) {
 	tru := true
 	proto := &ProtoMessage{
@@ -340,7 +340,7 @@ func TestMerge_MaskContract_NoDoubleAddAndAliases(t *testing.T) {
 		Fields: map[string]FieldConfig{
 			"partition_count":     {PlanModifiers: []string{"RequiresReplaceIfShrinking"}},
 			"frozen_count":        {PlanModifiers: []string{"RequiresReplaceIfShrinking"}},
-			"immutable_field":     {PlanModifiers: []string{"RequiresReplace"}},
+			"immutable_field":     {},
 			"cloud_provider_tags": {ProtoOnly: true},
 			"tags": {
 				Extra: true, Type: "map", FromProto: "cloud_provider_tags",
@@ -394,8 +394,7 @@ func TestMerge_MaskContract_NoDoubleAddAndAliases(t *testing.T) {
 				t.Errorf("frozen_count (out of contract, conditional-only) must derive an unconditional RequiresReplace; got %q", a.PlanModifiers)
 			}
 		case "immutable_field":
-			// Out-of-contract with an exact plain RequiresReplace: already
-			// covered, so the derivation must not double-add.
+			// Out-of-contract with no yaml modifier: the marker is derived once.
 			if n := strings.Count(a.PlanModifiers, "RequiresReplace()"); n != 1 {
 				t.Errorf("immutable_field must keep exactly one RequiresReplace; got %d in %q", n, a.PlanModifiers)
 			}
@@ -447,57 +446,43 @@ func TestMaskContractVerdicts(t *testing.T) {
 
 const nameField = "name"
 
-// TestMerge_MaskContract_WarnOnly_BothDirections: a derived (WarnOnly) contract
-// never mutates plan modifiers and warns in both directions: a payload field
-// marked RequiresReplace (Direction A) and a non-payload field missing it
-// (Direction B). In-contract-without-RR and out-of-contract-with-RR stay silent.
-func TestMerge_MaskContract_WarnOnly_BothDirections(t *testing.T) {
+// TestMerge_MaskContract_CheckOnly_BothDirections: a derived (CheckOnly)
+// contract never mutates plan modifiers and fails in both directions: a payload
+// field marked RequiresReplace (Direction A) and a non-payload field missing it
+// (Direction B). In-contract-without-RR and out-of-contract-with-RR pass.
+func TestMerge_MaskContract_CheckOnly_BothDirections(t *testing.T) {
 	attrs := []SchemaAttr{
 		{Name: nameField, ProtoName: nameField, Optional: true, PlanModifierNames: []string{"RequiresReplace"}},               // in-payload + RR → Direction A
 		{Name: "region", ProtoName: "region", Optional: true},                                                                 // not in payload, no RR → Direction B
-		{Name: "tags", ProtoName: "tags", Optional: true},                                                                     // in-payload, no RR → silent
-		{Name: "cloud_provider", ProtoName: "cloud_provider", Required: true, PlanModifierNames: []string{"RequiresReplace"}}, // not in payload + RR → silent
+		{Name: "tags", ProtoName: "tags", Optional: true},                                                                     // in-payload, no RR → passes
+		{Name: "cloud_provider", ProtoName: "cloud_provider", Required: true, PlanModifierNames: []string{"RequiresReplace"}}, // not in payload + RR → passes
 		{Name: "frozen", ProtoName: "frozen", Optional: true, PlanModifierNames: []string{"RequiresReplaceIfShrinking"}},      // not in payload, conditional-only → Direction B (conditional ≠ coverage)
 		{Name: "id", ProtoName: "id", Computed: true},                                                                         // not optional/required → skipped
 	}
-	contract := &MaskContract{TopLevel: map[string]bool{nameField: true, "tags": true}, WarnOnly: true}
-	diags := NewDiagnostics(nil)
-	mc := &mergeCtx{resourceLabel: "Thing", diags: diags}
+	contract := &MaskContract{TopLevel: map[string]bool{nameField: true, "tags": true}, CheckOnly: true}
+	var errs []error
+	mc := &mergeCtx{resourceLabel: "Thing", diags: NewDiagnostics(nil), errs: &errs}
 
 	deriveMaskContractRequiresReplace(attrs, nil, contract, mc)
-	warns := rendered(diags)
 
-	// No mutation: existing modifiers untouched, no RequiresReplace added.
 	if got := attrs[0].PlanModifierNames; len(got) != 1 || got[0] != "RequiresReplace" {
-		t.Errorf("warn-only must not mutate name modifiers; got %v", got)
+		t.Errorf("a check-only contract must not mutate name modifiers; got %v", got)
 	}
 	if len(attrs[1].PlanModifierNames) != 0 {
-		t.Errorf("warn-only must not auto-add RequiresReplace to region; got %v", attrs[1].PlanModifierNames)
+		t.Errorf("a check-only contract must not add RequiresReplace to region; got %v", attrs[1].PlanModifierNames)
 	}
 
-	if len(warns) != 3 {
-		t.Fatalf("expected exactly 3 warnings (Direction A + two Direction B), got %d: %v", len(warns), warns)
+	if len(errs) != 3 {
+		t.Fatalf("expected exactly 3 errors (Direction A + two Direction B), got %d: %v", len(errs), errs)
 	}
-	var sawA, sawB, sawFrozen bool
-	for _, w := range warns {
-		if strings.Contains(w, "Thing.name") && strings.Contains(w, "is in the update payload") {
-			sawA = true
+	for name, parts := range map[string][]string{
+		"Direction A for name":                      {"Thing.name", "is in the update payload"},
+		"Direction B for region":                    {"Thing.region", "missing RequiresReplace"},
+		"Direction B for frozen (conditional-only)": {"Thing.frozen", "missing RequiresReplace"},
+	} {
+		if !errorsMention(errs, parts...) {
+			t.Errorf("missing %s; got %v", name, errs)
 		}
-		if strings.Contains(w, "Thing.region") && strings.Contains(w, "missing RequiresReplace") {
-			sawB = true
-		}
-		if strings.Contains(w, "Thing.frozen") && strings.Contains(w, "missing RequiresReplace") {
-			sawFrozen = true
-		}
-	}
-	if !sawA {
-		t.Errorf("missing Direction-A warning for name; got %v", warns)
-	}
-	if !sawB {
-		t.Errorf("missing Direction-B warning for region; got %v", warns)
-	}
-	if !sawFrozen {
-		t.Errorf("missing Direction-B warning for frozen (conditional-only out of contract); got %v", warns)
 	}
 }
 
@@ -538,7 +523,9 @@ func TestMerge_OneofArms_LifecycleFromWriteShape(t *testing.T) {
 	}
 
 	t.Run("selectable arm loses Computed", func(t *testing.T) {
-		cfg := &Config{}
+		// A selectable arm states optional alone: computed on it fails generation.
+		yes := true
+		cfg := &Config{Fields: map[string]FieldConfig{"start_at_earliest": {Optional: &yes}}}
 		cfg.SetWriteShapeIndex(idx)
 		attrs, _, _, errs := Merge(newProto(), declareLifecycle(newProto(), cfg), "resource", nil)
 		if len(errs) != 0 {
@@ -562,7 +549,9 @@ func TestMerge_OneofArms_LifecycleFromWriteShape(t *testing.T) {
 	// Guards cluster cloud_storage: ".cloud_storage.aws: was null, but now
 	// cty.ObjectVal(...)" if the anchor is dropped.
 	t.Run("server-owned arm keeps Computed", func(t *testing.T) {
-		cfg := &Config{}
+		// A selectable arm states optional alone: computed on it fails generation.
+		yes := true
+		cfg := &Config{Fields: map[string]FieldConfig{"start_at_earliest": {Optional: &yes}}}
 		cfg.SetWriteShapeIndex(idx)
 		attrs, _, _, errs := Merge(newProto(), declareLifecycle(newProto(), cfg), "resource", nil)
 		if len(errs) != 0 {
@@ -596,9 +585,9 @@ func TestMerge_OneofArms_LifecycleFromWriteShape(t *testing.T) {
 	})
 }
 
-// computed: true on a selectable arm re-introduces the anchor and warns; a
-// server-owned arm does not.
-func TestMerge_OneofArm_ComputedOverride_Warns(t *testing.T) {
+// computed: true on a selectable arm re-introduces the anchor and fails; a
+// server-owned arm passes.
+func TestMerge_OneofArm_ComputedOverride_Fails(t *testing.T) {
 	proto := &ProtoMessage{
 		Name: "Thing",
 		Fields: []ProtoField{
@@ -624,33 +613,19 @@ func TestMerge_OneofArm_ComputedOverride_Warns(t *testing.T) {
 		hasCreate: true,
 		hasUpdate: true,
 	})
-	diags := collected(t, cfg)
-	Merge(proto, declareLifecycle(proto, cfg), "resource", nil)
-	warns := rendered(diags)
-
-	var sawArm, sawStatus bool
-	for _, w := range warns {
-		if !strings.Contains(w, "WARN oneof") {
-			continue
-		}
-		if strings.Contains(w, "start_at_earliest") {
-			sawArm = true
-		}
-		if strings.Contains(w, "status_arm") {
-			sawStatus = true
-		}
+	collected(t, cfg)
+	_, _, _, errs := Merge(proto, declareLifecycle(proto, cfg), "resource", nil)
+	if !errorsMention(errs, "oneof", "start_at_earliest") {
+		t.Errorf("expected a oneof error for the selectable arm; got %v", errs)
 	}
-	if !sawArm {
-		t.Errorf("expected a oneof warning for the selectable arm; got %v", warns)
-	}
-	if sawStatus {
-		t.Errorf("server-owned arm must not warn — it is never planned from config; got %v", warns)
+	if errorsMention(errs, "oneof", "status_arm") {
+		t.Errorf("server-owned arm must pass: it is never planned from config; got %v", errs)
 	}
 }
 
 // An explicit state-pin modifier on a selectable arm is an error, not a
 // warning: nothing downstream clears it, so it survives onto an Optional-only
-// attribute and anchors the outgoing arm, the exact failure the lifecycle pass
+// attribute and anchors the outgoing arm, the exact failure the oneof arm check
 // exists to prevent. A server-owned arm keeps its anchor legitimately.
 func TestMerge_OneofArm_StatePinModifier_Errors(t *testing.T) {
 	proto := &ProtoMessage{

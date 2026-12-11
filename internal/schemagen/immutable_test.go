@@ -59,7 +59,7 @@ func TestMerge_ImmutableOnUpdatePayload(t *testing.T) {
 		want bool
 	}{
 		{"settable with no guard", immutableCase{leaf: FieldConfig{Optional: &yes}}, true},
-		{"state pin is not a guard", immutableCase{leaf: FieldConfig{Optional: &yes, Computed: &yes, PlanModifiers: []string{modUseStateForUnknown}}}, true},
+		{"state pin is not a guard", immutableCase{leaf: FieldConfig{Optional: &yes, Computed: &yes, Default: "x", PlanModifiers: []string{modUseStateForUnknown}}}, true},
 		{"RequiresReplace", immutableCase{leaf: FieldConfig{Optional: &yes, PlanModifiers: []string{modRequiresReplace}}}, false},
 		{"a modifier of its own", immutableCase{leaf: FieldConfig{Optional: &yes, PlanModifiers: []string{"PublicSubnetsWriteOnce"}}}, false},
 		{"computed-only", immutableCase{leaf: FieldConfig{ComputedOnly: true}}, false},

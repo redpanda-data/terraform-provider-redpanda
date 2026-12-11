@@ -245,7 +245,7 @@ func TestBridgeWriteShapeRules_CloneIsolation(t *testing.T) {
 
 // TestBridge_MergeEmitsValidators runs end-to-end through Merge: bridged rules
 // produce list validators and description suffixes, never Required flips, and
-// a yaml optional override on a write-required field raises no drift error.
+// a yaml optional override on a write-required field passes.
 func TestBridge_MergeEmitsValidators(t *testing.T) {
 	read, write := bridgeShapes()
 	cfg, lookup := bridgeConfigAndLookup(read, write)

@@ -20,8 +20,9 @@ import (
 	"os"
 )
 
-// Severity ranks a Diagnostic. Failures are not diagnostics: they leave Merge
-// as errors and stop generation.
+// Severity ranks a Diagnostic. A pass that holds the merge context fails
+// through it; SeverityError is for a check that only holds the collector, so
+// its failure still carries a code and still stops generation.
 type Severity int
 
 const (
@@ -29,13 +30,19 @@ const (
 	SeverityInfo Severity = iota
 	// SeverityWarn marks something a maintainer must read and act on.
 	SeverityWarn
+	// SeverityError fails the run: Merge returns it and cmd/schemagen exits.
+	SeverityError
 )
 
 func (s Severity) String() string {
-	if s == SeverityInfo {
+	switch s {
+	case SeverityInfo:
 		return "INFO"
+	case SeverityError:
+		return "ERROR"
+	default:
+		return "WARN"
 	}
-	return "WARN"
 }
 
 // Diagnostic is one non-fatal finding of a generation run. Code names the
@@ -67,6 +74,34 @@ func NewDiagnostics(out io.Writer) *Diagnostics {
 // Warnf records a warning raised by the check named code.
 func (d *Diagnostics) Warnf(code, format string, args ...any) {
 	d.addf(SeverityWarn, code, format, args...)
+}
+
+// Errorf records a failure raised by the check named code.
+func (d *Diagnostics) Errorf(code, format string, args ...any) {
+	d.addf(SeverityError, code, format, args...)
+}
+
+// Failures returns every SeverityError entry recorded after the first skip
+// entries, as errors.
+func (d *Diagnostics) Failures(skip int) []error {
+	if d == nil {
+		return nil
+	}
+	var errs []error
+	for _, e := range d.entries[min(skip, len(d.entries)):] {
+		if e.Severity == SeverityError {
+			errs = append(errs, fmt.Errorf("%s: %s", e.Code, e.Message))
+		}
+	}
+	return errs
+}
+
+// Len returns how many entries the run has recorded.
+func (d *Diagnostics) Len() int {
+	if d == nil {
+		return 0
+	}
+	return len(d.entries)
 }
 
 // Infof records an informational finding raised by the check named code.
