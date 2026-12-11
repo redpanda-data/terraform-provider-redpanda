@@ -44,19 +44,15 @@ func BridgeWriteShapeRules(walked *ProtoMessage, cfg *Config, schemaType string,
 	if err := inferRPCPayload(rpc, lookup); err != nil {
 		return fmt.Errorf("bridge rules: %w", err)
 	}
-	reqMsg, err := lookup(rpc.Request)
-	if err != nil {
-		return fmt.Errorf("bridge rules: looking up %s: %w", rpc.Request, err)
-	}
-	writeShape := reqMsg
-	if rpc.PayloadField != "" {
-		pf := reqMsg.FindField(rpc.PayloadField)
-		if pf == nil || pf.Nested == nil {
+	ref := resolvePayload(rpc, lookup)
+	if ref.Message == nil {
+		if rpc.PayloadField != "" {
 			cfg.Diagnostics().Warnf("rule-bridge", "%s.%s has no nested payload message, rules not bridged", rpc.Request, rpc.PayloadField)
 			return nil
 		}
-		writeShape = pf.Nested
+		return fmt.Errorf("bridge rules: request %s does not resolve", rpc.Request)
 	}
+	writeShape := ref.Message
 	if writeShape.Name == walked.Name && writeShape.GoName == walked.GoName {
 		return nil
 	}

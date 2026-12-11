@@ -146,8 +146,7 @@ extend google.protobuf.FieldOptions {
 }
 `
 
-// OUTPUT_ONLY is the only field_behavior value the generator reads. IMMUTABLE
-// alone must not set the flag: RequiresReplace comes from the mask contract.
+// IMMUTABLE alone does not read as OUTPUT_ONLY.
 func TestExtractMessage_OutputOnly(t *testing.T) {
 	src := strings.TrimSpace(`
 syntax = "proto3";
@@ -172,8 +171,8 @@ message Engine {
 			t.Errorf("field %q not found", name)
 			continue
 		}
-		if f.OutputOnly != wantOutputOnly {
-			t.Errorf("field %q: OutputOnly = %v, want %v", name, f.OutputOnly, wantOutputOnly)
+		if f.Behavior.Has(BehaviorOutputOnly) != wantOutputOnly {
+			t.Errorf("field %q: OUTPUT_ONLY = %v, want %v", name, f.Behavior.Has(BehaviorOutputOnly), wantOutputOnly)
 		}
 	}
 }

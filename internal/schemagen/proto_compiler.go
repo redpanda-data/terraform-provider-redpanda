@@ -169,7 +169,7 @@ func extractFieldFromDescriptor(
 		if rules != nil {
 			pf.ValidateRules = rules
 		}
-		pf.OutputOnly = hasOutputOnlyBehavior(opts)
+		pf.Behavior = fieldBehaviors(opts)
 	}
 
 	if fd.IsMap() {
@@ -252,28 +252,31 @@ func extractFieldFromDescriptor(
 	return pf, nil
 }
 
-const (
-	fieldBehaviorExtension  = "google.api.field_behavior"
-	fieldBehaviorOutputOnly = protoreflect.EnumNumber(3)
-)
+const fieldBehaviorExtension = "google.api.field_behavior"
 
-// hasOutputOnlyBehavior matches the extension by name so the descriptors need
-// not be linked against the googleapis Go package.
-func hasOutputOnlyBehavior(opts proto.Message) bool {
-	found := false
+// fieldBehaviorByNumber maps the enum numbers googleapis publishes.
+var fieldBehaviorByNumber = map[protoreflect.EnumNumber]FieldBehavior{
+	2: BehaviorRequired,
+	3: BehaviorOutputOnly,
+	4: BehaviorInputOnly,
+	5: BehaviorImmutable,
+}
+
+// fieldBehaviors matches the extension by name so the descriptors need not be
+// linked against the googleapis Go package.
+func fieldBehaviors(opts proto.Message) FieldBehavior {
+	var out FieldBehavior
 	opts.ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		if !fd.IsExtension() || string(fd.FullName()) != fieldBehaviorExtension || !fd.IsList() {
 			return true
 		}
 		behaviors := v.List()
 		for i := range behaviors.Len() {
-			if behaviors.Get(i).Enum() == fieldBehaviorOutputOnly {
-				found = true
-			}
+			out |= fieldBehaviorByNumber[behaviors.Get(i).Enum()]
 		}
 		return false
 	})
-	return found
+	return out
 }
 
 func extractFieldRules(opts proto.Message) (*bufvalidate.FieldRules, error) {
