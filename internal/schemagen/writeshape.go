@@ -632,11 +632,11 @@ func hasRequiresReplace(names []string) bool {
 	return false
 }
 
-// AttrsWithoutLifecycle returns the paths of attributes stating no lifecycle.
+// attrsWithoutLifecycle returns the paths of attributes stating no lifecycle.
 // Terraform requires at least one of Required/Optional/Computed, and the
 // generator supplies no default, so silence means a proto field arrived that
 // nobody dispositioned.
-func AttrsWithoutLifecycle(attrs []SchemaAttr) []string {
+func attrsWithoutLifecycle(attrs []SchemaAttr) []string {
 	var out []string
 	var walk func(as []SchemaAttr, prefix string)
 	walk = func(as []SchemaAttr, prefix string) {

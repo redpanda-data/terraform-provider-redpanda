@@ -59,7 +59,7 @@ func TestProtoValidators_SkipProtoValidationField(t *testing.T) {
 			"must_have": {Optional: &tru, SkipProtoValidation: true},
 		},
 	}
-	attrs, _, _, errs := Merge(protoWithRules(), cfg, "resource", nil)
+	attrs, _, _, errs := Merge(protoWithRules(), declareLifecycle(protoWithRules(), cfg), "resource", nil)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
@@ -85,7 +85,7 @@ func TestDeriveValidators_Propagation(t *testing.T) {
 	idx := newWriteShapeIndex()
 	idx.addPayload(protoWithRules(), protoWithRules(), false)
 	cfg.SetWriteShapeIndex(idx)
-	attrs, _, _, errs := Merge(protoWithRules(), cfg, "resource", nil)
+	attrs, _, _, errs := Merge(protoWithRules(), declareLifecycle(protoWithRules(), cfg), "resource", nil)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errs: %v", errs)
 	}
@@ -145,7 +145,7 @@ func TestDeriveValidators_ComputedOverrideAllowed(t *testing.T) {
 			"must_have": {ComputedOnly: true},
 		},
 	}
-	_, _, _, errs := Merge(protoWithRules(), cfg, "resource", nil)
+	_, _, _, errs := Merge(protoWithRules(), declareLifecycle(protoWithRules(), cfg), "resource", nil)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errs: %v", errs)
 	}
@@ -162,7 +162,7 @@ func TestDeriveValidators_OptionalOverReadMessageRulePasses(t *testing.T) {
 			"must_have": {Optional: &tru},
 		},
 	}
-	attrs, _, _, errs := Merge(protoWithRules(), cfg, "resource", nil)
+	attrs, _, _, errs := Merge(protoWithRules(), declareLifecycle(protoWithRules(), cfg), "resource", nil)
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
@@ -215,7 +215,7 @@ func TestDeriveValidators_AppendsToExistingDescription(t *testing.T) {
 		},
 	}
 	cfg := &Config{API: &APIConfig{}, Fields: map[string]FieldConfig{"password": {Sensitive: true}}}
-	attrs, _, _, errs := Merge(proto, cfg, "resource", nil)
+	attrs, _, _, errs := Merge(proto, declareLifecycle(proto, cfg), "resource", nil)
 	if len(errs) > 0 {
 		t.Fatalf("unexpected errs: %v", errs)
 	}

@@ -414,8 +414,8 @@ func TestMerge_MaskContract_NoDoubleAddAndAliases(t *testing.T) {
 // TestMerge_MaskContract_NilIsNoop: resources without a contract are
 // byte-identical to a run without the feature.
 func TestMerge_MaskContract_NilIsNoop(t *testing.T) {
-	attrsWith, _, _, errs1 := Merge(maskContractProto(), &Config{}, "resource", nil)
-	attrsWithout, _, _, errs2 := Merge(maskContractProto(), &Config{}, "resource", nil)
+	attrsWith, _, _, errs1 := Merge(maskContractProto(), declareLifecycle(maskContractProto(), &Config{}), "resource", nil)
+	attrsWithout, _, _, errs2 := Merge(maskContractProto(), declareLifecycle(maskContractProto(), &Config{}), "resource", nil)
 	if len(errs1)+len(errs2) != 0 {
 		t.Fatalf("unexpected errors: %v %v", errs1, errs2)
 	}

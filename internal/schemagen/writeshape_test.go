@@ -198,7 +198,7 @@ func fillLifecycle(msg *ProtoMessage, fields map[string]FieldConfig, idx *WriteS
 		stated := fc.Required || fc.ComputedOnly || fc.Optional != nil || fc.Computed != nil ||
 			fc.Exclude || fc.Todo || fc.ProtoOnly
 		path := joinPath(prefix, f.Name)
-		if !stated && idx.ServerOwned(path) {
+		if !stated && (idx.ServerOwned(path) || idx.CreateRequired(path)) {
 			continue
 		}
 		if !stated {
@@ -554,7 +554,7 @@ func TestMerge_DerivesComputedOnlyForServerOwned(t *testing.T) {
 	for _, path := range []string{"engine.url", "status", "status.phase"} {
 		assertComputedOnly(t, attrs, path)
 	}
-	if missing := AttrsWithoutLifecycle(attrs); len(missing) != 0 {
+	if missing := attrsWithoutLifecycle(attrs); len(missing) != 0 {
 		t.Errorf("attributes left without a lifecycle: %v", missing)
 	}
 	if a := findAttrPath(t, attrs, "engine.replicas"); !a.Optional {
@@ -564,17 +564,16 @@ func TestMerge_DerivesComputedOnlyForServerOwned(t *testing.T) {
 
 // Derivation never guesses for a field the API accepts: silence there is
 // still an undispositioned field.
-func TestMerge_SettableWithoutLifecycleStaysUndeclared(t *testing.T) {
+func TestMerge_SettableWithoutLifecycleFails(t *testing.T) {
 	fields := engineSettableFields()
 	engine := fields["engine"]
 	engine.Fields = nil
 	fields["engine"] = engine
 
-	attrs, _, _ := mergeEngineRaw(t, fields)
+	_, errs, _ := mergeEngineRaw(t, fields)
 
-	missing := AttrsWithoutLifecycle(attrs)
-	if len(missing) != 1 || missing[0] != "engine.replicas" {
-		t.Errorf("want only engine.replicas undeclared, got %v", missing)
+	if len(errs) != 1 || !errorsMention(errs, "engine.replicas", "no lifecycle declared") {
+		t.Errorf("want one no-lifecycle error for engine.replicas, got %v", errs)
 	}
 }
 

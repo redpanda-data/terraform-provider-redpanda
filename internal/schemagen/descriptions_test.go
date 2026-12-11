@@ -59,7 +59,7 @@ func TestMerge_ScopedDescriptionBeatsAPIDesc(t *testing.T) {
 		},
 	}
 	cfg := &Config{APISchema: "Foo", API: &APIConfig{}}
-	attrs, _, _, errs := Merge(proto, cfg, "resource", descTestIndex())
+	attrs, _, _, errs := Merge(proto, declareLifecycle(proto, cfg), "resource", descTestIndex())
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
@@ -106,7 +106,7 @@ func TestMerge_ResourceScopedDescriptionSkipsDatasource(t *testing.T) {
 		"resource":           "Shared text. Set it together with its partner.",
 		SchemaTypeDatasource: "Shared text.",
 	} {
-		attrs, _, _, errs := Merge(proto, cfg, schemaType, descTestIndex())
+		attrs, _, _, errs := Merge(proto, declareLifecycle(proto, cfg), schemaType, descTestIndex())
 		if len(errs) != 0 {
 			t.Fatalf("%s: unexpected errors: %v", schemaType, errs)
 		}
@@ -139,7 +139,7 @@ func TestMerge_CommonDescriptionOnExtraField(t *testing.T) {
 		},
 	}
 	cfg.SetSecretsPolicy(&SecretsPolicy{NotSecret: []SecretsEntry{{Schema: "Foo", Path: "service_account.secret_version", Reason: "a rotation counter"}}})
-	attrs, _, _, errs := Merge(proto, cfg, "resource", nil)
+	attrs, _, _, errs := Merge(proto, declareLifecycle(proto, cfg), "resource", nil)
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
@@ -204,7 +204,7 @@ func TestMerge_WriteShapeDescriptionFallback(t *testing.T) {
 			},
 		},
 	}
-	attrs, _, _, errs := Merge(proto, cfg, "resource", descTestIndexWithWriteRoot())
+	attrs, _, _, errs := Merge(proto, declareLifecycle(proto, cfg), "resource", descTestIndexWithWriteRoot())
 	if len(errs) != 0 {
 		t.Fatalf("unexpected errors: %v", errs)
 	}
