@@ -169,6 +169,7 @@ func extractFieldFromDescriptor(
 		if rules != nil {
 			pf.ValidateRules = rules
 		}
+		pf.OutputOnly = hasOutputOnlyBehavior(opts)
 	}
 
 	if fd.IsMap() {
@@ -249,6 +250,30 @@ func extractFieldFromDescriptor(
 	}
 
 	return pf, nil
+}
+
+const (
+	fieldBehaviorExtension  = "google.api.field_behavior"
+	fieldBehaviorOutputOnly = protoreflect.EnumNumber(3)
+)
+
+// hasOutputOnlyBehavior matches the extension by name so the descriptors need
+// not be linked against the googleapis Go package.
+func hasOutputOnlyBehavior(opts proto.Message) bool {
+	found := false
+	opts.ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		if !fd.IsExtension() || string(fd.FullName()) != fieldBehaviorExtension || !fd.IsList() {
+			return true
+		}
+		behaviors := v.List()
+		for i := range behaviors.Len() {
+			if behaviors.Get(i).Enum() == fieldBehaviorOutputOnly {
+				found = true
+			}
+		}
+		return false
+	})
+	return found
 }
 
 func extractFieldRules(opts proto.Message) (*bufvalidate.FieldRules, error) {
