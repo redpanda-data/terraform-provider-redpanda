@@ -294,19 +294,7 @@ func applyFieldConfigs(attrs *[]SchemaAttr, fields map[string]FieldConfig, proto
 		}
 
 		if fc.Synthetic {
-			synth := syntheticToSchemaAttr(name, fc, path, mc)
-			if fc.Type == "" && len(fc.Fields) > 0 {
-				synth.AttrType = AttrTypeSingleNested
-				synth.ElementType = ""
-			}
-			if synth.Description == "" {
-				synth.Description = curatedDescription(mc.resourceLabel, path, name, synth.AttrType)
-			}
-			if len(fc.Fields) > 0 {
-				mc.ancestors = append(mc.ancestors, frameForAttr(&synth))
-				applySyntheticFields(&synth.NestedAttrs, fc.Fields, path, mc)
-				mc.ancestors = mc.ancestors[:len(mc.ancestors)-1]
-			}
+			synth := syntheticTree(name, fc, path, mc)
 			if existing := findAttrDirect(attrs, name); existing != nil {
 				*existing = synth
 			} else {
@@ -561,71 +549,42 @@ func applySyntheticFields(attrs *[]SchemaAttr, fields map[string]FieldConfig, pa
 			mc.diags.Warnf("timestamp", "yaml entry %q references a server-managed timestamp field that is globally excluded: drop it", path)
 			continue
 		}
-		synth := syntheticToSchemaAttr(name, fc, path, mc)
-		if fc.Type == "" && len(fc.Fields) > 0 {
-			synth.AttrType = AttrTypeSingleNested
-			synth.ElementType = ""
-		}
-		if synth.Description == "" {
-			synth.Description = curatedDescription(mc.resourceLabel, path, name, synth.AttrType)
-		}
-		if len(fc.Fields) > 0 {
-			mc.ancestors = append(mc.ancestors, frameForAttr(&synth))
-			applySyntheticFields(&synth.NestedAttrs, fc.Fields, path, mc)
-			mc.ancestors = mc.ancestors[:len(mc.ancestors)-1]
-		}
-		*attrs = append(*attrs, synth)
+		*attrs = append(*attrs, syntheticTree(name, fc, path, mc))
 	}
 }
 
+// syntheticTree builds a Terraform-only attribute with its description and
+// every child its yaml entry declares.
+func syntheticTree(name string, fc FieldConfig, path string, mc *mergeCtx) SchemaAttr {
+	synth := syntheticToSchemaAttr(name, fc, path, mc)
+	if synth.Description == "" {
+		synth.Description = curatedDescription(mc.resourceLabel, path, name, synth.AttrType)
+	}
+	if len(fc.Fields) > 0 {
+		mc.ancestors = append(mc.ancestors, frameForAttr(&synth))
+		applySyntheticFields(&synth.NestedAttrs, fc.Fields, path, mc)
+		mc.ancestors = mc.ancestors[:len(mc.ancestors)-1]
+	}
+	return synth
+}
+
+// syntheticToSchemaAttr builds the bare attribute a Terraform-only yaml entry
+// declares through type and element_type, an entry with fields and no type
+// being a single nested object, then applies the entry the way a proto-backed
+// attribute takes it. The caller adds the children.
 func syntheticToSchemaAttr(name string, fc FieldConfig, path string, mc *mergeCtx) SchemaAttr {
 	attrType, elemType := resolveCompositeType(fc.Type)
-
-	if fc.Type == "" && len(fc.Fields) > 0 {
-		attrType = AttrTypeSingleNested
-		elemType = ""
+	switch {
+	case fc.Type == "" && len(fc.Fields) > 0:
+		attrType, elemType = AttrTypeSingleNested, ""
+	case fc.ElementType != "" && elemType == "":
+		elemType = elementTypeForKind(fc.ElementType)
 	}
-	attr := SchemaAttr{
-		Name:               name,
-		AttrType:           attrType,
-		ElementType:        elemType,
-		Required:           fc.Required,
-		Optional:           fc.Optional != nil && *fc.Optional,
-		Computed:           fc.Computed != nil && *fc.Computed,
-		Sensitive:          fc.Sensitive,
-		WriteOnly:          fc.WriteOnly,
-		DeprecationMessage: fc.DeprecationMessage,
+	attr := SchemaAttr{Name: name, AttrType: attrType, ElementType: elemType}
+	applyFieldConfig(&attr, path, fc, mc)
+	if len(fc.Fields) > 0 && !strings.Contains(attr.AttrType, "Nested") {
+		mc.errorf("yaml %s: fields are declared under a %s, which holds no nested attributes", path, attr.AttrType)
 	}
-
-	if fc.ComputedOnly {
-		attr.Computed = true
-		attr.Optional = false
-	}
-	if len(fc.PlanModifiers) > 0 && !mc.isDatasource {
-		attr.PlanModifierNames = fc.PlanModifiers
-		diagnoseOverride(mc.diags, mc.resourceLabel, path, fc.PlanModifiers, mc.ancestors, attr.Optional && attr.Computed, isCollectionAttrType(attr.AttrType))
-	}
-
-	attr.Validators = resolveValidatorList(fc.ValidatorNames(), name, attrType, mc.extraImports, mc)
-
-	if fc.Default != nil {
-		expr, imports := resolveDefault(fc.Default, attrType)
-		attr.Default = expr
-		*mc.extraImports = append(*mc.extraImports, imports...)
-	}
-
-	if fc.MinimalDefault != nil {
-		attr.MinimalDefault = contingentDefaultExpr(fc.MinimalDefault, attrType)
-	}
-
-	if fc.ElementType != "" && attr.ElementType == "" {
-		attr.ElementType = elementTypeForKind(fc.ElementType)
-	}
-
-	if fc.FlattenSkip {
-		attr.FlattenSkip = true
-	}
-
 	return attr
 }
 
