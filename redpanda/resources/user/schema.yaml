@@ -4,7 +4,6 @@ tf_name: User
 version: 1
 
 name:
-  required: true
   plan_modifiers: [RequiresReplace]
 
 password:

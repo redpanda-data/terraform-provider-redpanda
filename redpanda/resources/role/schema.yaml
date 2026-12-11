@@ -10,7 +10,6 @@ api:
 exclude_operations: [update]            # roles are immutable
 
 name:
-  required: true
   plan_modifiers: [RequiresReplace]
 
 id:

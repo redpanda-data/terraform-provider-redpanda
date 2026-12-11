@@ -17,21 +17,17 @@ api:
     diff_mask: full
 
 name:
-  required: true
   plan_modifiers: [RequiresReplace]
 
 resource_group_id:
-  required: true
   plan_modifiers: [RequiresReplace]
 
 cloudprovider:
   rename: cloud_provider
-  required: true
   plan_modifiers: [RequiresReplace]
   validator: CloudProviders
 
 serverless_region:
-  required: true
   plan_modifiers: [RequiresReplace]
 
 # Proto oneof variant under the parent's cloud_provider_config oneof.

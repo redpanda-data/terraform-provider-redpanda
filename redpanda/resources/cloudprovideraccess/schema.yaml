@@ -8,11 +8,9 @@ tf_name: CloudProviderAccess
 exclude_operations: [update]
 
 name:
-  required: true
   plan_modifiers: [RequiresReplace]
 
 cloud_provider:
-  required: true
   plan_modifiers: [RequiresReplace]
   validator: CloudProviderAccessProviders
 
@@ -23,7 +21,6 @@ aws:
   required: true
   fields:
     role_arn:
-      required: true
       plan_modifiers: [RequiresReplace]
     external_id:
       # AWSCloudProviderAccess is shared with the create message, but

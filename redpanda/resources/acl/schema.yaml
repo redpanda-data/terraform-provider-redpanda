@@ -14,7 +14,6 @@ api:
 exclude_operations: [update]
 
 resource_type:
-  required: true
   plan_modifiers: [RequiresReplace]
   validator: ACLResourceTypes
 
@@ -23,7 +22,6 @@ resource_name:
   plan_modifiers: [RequiresReplace]
 
 resource_pattern_type:
-  required: true
   plan_modifiers: [RequiresReplace]
   validator: ACLPatternTypes
 
@@ -31,23 +29,19 @@ resource_pattern_type:
 # response but the legacy CRUD preserves the user-supplied values for
 # state stability — flatten_skip keeps that behavior byte-identical.
 principal:
-  required: true
   flatten_skip: true
   plan_modifiers: [RequiresReplace]
 
 host:
-  required: true
   flatten_skip: true
   plan_modifiers: [RequiresReplace]
 
 operation:
-  required: true
   flatten_skip: true
   plan_modifiers: [RequiresReplace]
   validator: ACLOperations
 
 permission_type:
-  required: true
   flatten_skip: true
   plan_modifiers: [RequiresReplace]
   validator: ACLPermissions

@@ -34,7 +34,7 @@ api:                                                       # RPC overrides; mini
 - `computed_only: true` — only for a field the payload accepts but the schema must not expose (`cluster.maintenance_window_config.unspecified`), and for `extra:` fields
 - `optional: true, computed: true` — mutable user input with server default (most common)
 - `optional: true` (no `computed`) — immutable user input; pair with `plan_modifiers: [RequiresReplace]`
-- `required: true` — user must set; **breaking change to add to an existing resource**
+- `required: true` — user must set; **breaking change to add to an existing resource** Not stated on a field the create payload already requires: the generator derives it there and fails on the restatement
 
 ### Conversion control
 

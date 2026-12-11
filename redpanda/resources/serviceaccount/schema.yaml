@@ -20,8 +20,7 @@ api:
     # unchanged `name` would trip string.min_len. Send the whole plan payload.
     diff_mask: full
 
-name:
-  required: true
+name: {}
 
 description:
   required: true
