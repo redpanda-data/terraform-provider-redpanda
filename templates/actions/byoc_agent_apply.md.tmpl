@@ -13,7 +13,7 @@ Use it when Redpanda asks you to re-run the BYOC agent apply on a cluster that a
 
 The action runs the same plugin, with the same arguments and credentials, that `redpanda_cluster` runs while creating a BYOC cluster. Configure the provider's cloud credentials (`aws_*`, `gcp_project_id` and `google_credentials*`, or `azure_*`) or the matching environment variables on the machine running Terraform.
 
-The provider's Redpanda Cloud credentials need cluster update permission to fetch the agent and registry tokens the plugin uses. Use the built-in Writer or Admin role, or a custom role with `controlplane_cluster_update`.
+The provider's Redpanda Cloud credentials need cluster update permission to fetch the agent and registry tokens the plugin uses. Use the built-in Writer or Admin role on the cluster's resource group or the organization, or a custom role there with `controlplane_cluster_read`, `controlplane_cluster_update`, `controlplane_network_read`, and `controlplane_network_update`.
 
 Terraform 1.14 or later is required for actions.
 

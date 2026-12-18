@@ -47,7 +47,7 @@ This configuration of cluster allows the end user to provide access to their clo
 
 To build a BYOC cluster you must provide credentials that enable the provider to authenticate to the relevant cloud provider. How this works will depend on which cloud provider you are using.
 
-The provider's Redpanda Cloud credentials need cluster create and cluster update permissions, because the provider runs the BYOC agent apply with them after it creates the cluster. Use the built-in Writer or Admin role, or a custom role with `controlplane_cluster_create` and `controlplane_cluster_update`.
+The provider's Redpanda Cloud credentials need cluster create and cluster update permissions, because the provider runs the BYOC agent apply with them after it creates the cluster. Use the built-in Writer or Admin role on the resource group or the organization, or a custom role there with `controlplane_cluster_create`, `controlplane_cluster_read`, `controlplane_cluster_update`, `controlplane_network_read`, and `controlplane_network_update`.
 
 ### AWS BYOC
 
