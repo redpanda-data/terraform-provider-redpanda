@@ -375,6 +375,28 @@ func (c *Cluster) Update(ctx context.Context, req resource.UpdateRequest, resp *
 	newState.Tags = clustermodel.RetainConfiguredTags(newState.Tags, stampConfiguredTags(ctx, req.Config, req.Private, resp.Private, &resp.Diagnostics))
 	tflog.Info(ctx, "cluster updated", map[string]any{"cluster_id": plan.ID.ValueString()})
 	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
+	keepPlannedPrivateLinkConnections(ctx, req.Plan, resp)
+}
+
+// keepPlannedPrivateLinkConnections writes the planned private-link endpoint
+// lists back over the ones read after the update. The control plane does not
+// keep their order and endpoints connect on their own schedule, so the read can
+// differ from the plan, which Terraform rejects as an inconsistent result. The
+// next refresh picks up the current list. Planning them unknown instead would
+// break configurations that use a list in count or for_each.
+func keepPlannedPrivateLinkConnections(ctx context.Context, plan tfsdk.Plan, resp *resource.UpdateResponse) {
+	for _, l := range []struct{ block, leaf string }{
+		{"aws_private_link", "vpc_endpoint_connections"},
+		{"azure_private_link", "private_endpoint_connections"},
+		{"gcp_private_service_connect", "connected_endpoints"},
+	} {
+		statusPath := path.Root(l.block).AtName("status")
+		var status types.Object
+		resp.Diagnostics.Append(plan.GetAttribute(ctx, statusPath, &status)...)
+		if conns, ok := status.Attributes()[l.leaf].(types.List); ok && !conns.IsUnknown() {
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, statusPath.AtName(l.leaf), conns)...)
+		}
+	}
 }
 
 // Delete deletes the Cluster resource.
