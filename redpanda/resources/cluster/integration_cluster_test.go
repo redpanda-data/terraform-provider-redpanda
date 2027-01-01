@@ -1502,6 +1502,121 @@ func TestIntegration_Cluster_NatGateways_AdoptsChangedSampleOnUpdate(t *testing.
 	})
 }
 
+// TestIntegration_Cluster_PrivateLinkConnections_ChangeDuringUpdate covers the
+// private-link endpoint lists. The control plane does not keep their order and
+// endpoints connect on their own schedule, so an unrelated update can read back
+// a different list: a first endpoint, another order, or a changed one. The
+// update succeeds with the list known in the plan, with and without
+// lifecycle.ignore_changes on the block, and the next refresh adopts the list.
+func TestIntegration_Cluster_PrivateLinkConnections_ChangeDuringUpdate(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		attr   string
+		block  string
+		leaf   tfjsonpath.Path
+		key    string
+		config func(name string, extra ...string) string
+		set    func(cl *controlplanev1.Cluster, ids ...string)
+	}{
+		{
+			name: "aws",
+			attr: "aws_private_link",
+			block: `aws_private_link = {
+  enabled            = true
+  connect_console    = false
+  allowed_principals = ["arn:aws:iam::123456789012:root"]
+}`,
+			leaf:   tfjsonpath.New("aws_private_link").AtMapKey("status").AtMapKey("vpc_endpoint_connections"),
+			key:    "id",
+			config: awsDedicatedConfig,
+			set: func(cl *controlplanev1.Cluster, ids ...string) {
+				var conns []*controlplanev1.Cluster_AWSPrivateLink_Status_VPCEndpointConnection
+				for _, id := range ids {
+					conns = append(conns, &controlplanev1.Cluster_AWSPrivateLink_Status_VPCEndpointConnection{Id: id})
+				}
+				cl.GetAwsPrivateLink().GetStatus().VpcEndpointConnections = conns
+			},
+		},
+		{
+			name: "azure",
+			attr: "azure_private_link",
+			block: `azure_private_link = {
+  enabled               = true
+  connect_console       = false
+  allowed_subscriptions = ["00000000-0000-0000-0000-000000000000"]
+}`,
+			leaf:   tfjsonpath.New("azure_private_link").AtMapKey("status").AtMapKey("private_endpoint_connections"),
+			key:    "connection_id",
+			config: azureDedicatedConfig,
+			set: func(cl *controlplanev1.Cluster, ids ...string) {
+				var conns []*controlplanev1.Cluster_AzurePrivateLink_Status_PrivateEndpointConnection
+				for _, id := range ids {
+					conns = append(conns, &controlplanev1.Cluster_AzurePrivateLink_Status_PrivateEndpointConnection{ConnectionId: id})
+				}
+				cl.GetAzurePrivateLink().GetStatus().PrivateEndpointConnections = conns
+			},
+		},
+		{
+			name: "gcp",
+			attr: "gcp_private_service_connect",
+			block: `gcp_private_service_connect = {
+  enabled               = true
+  global_access_enabled = false
+  consumer_accept_list  = [{ source = "123456789012" }]
+}`,
+			leaf:   tfjsonpath.New("gcp_private_service_connect").AtMapKey("status").AtMapKey("connected_endpoints"),
+			key:    "endpoint",
+			config: gcpDedicatedConfig,
+			set: func(cl *controlplanev1.Cluster, ids ...string) {
+				var conns []*controlplanev1.Cluster_GCPPrivateServiceConnect_Status_ConnectedEndpoint
+				for _, id := range ids {
+					conns = append(conns, &controlplanev1.Cluster_GCPPrivateServiceConnect_Status_ConnectedEndpoint{Endpoint: id})
+				}
+				cl.GetGcpPrivateServiceConnect().GetStatus().ConnectedEndpoints = conns
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, factories := clusterSetup(t)
+			name := "tfrp-mock-cl-pl-" + tc.name
+
+			listIs := func(ids ...string) knownvalue.Check {
+				if len(ids) == 0 {
+					return knownvalue.Null()
+				}
+				var elems []knownvalue.Check
+				for _, id := range ids {
+					elems = append(elems, knownvalue.ObjectPartial(map[string]knownvalue.Check{tc.key: knownvalue.StringExact(id)}))
+				}
+				return knownvalue.ListExact(elems)
+			}
+			// changeDuringUpdate updates the cluster while its list goes from
+			// before to after, then re-plans the same configuration.
+			changeDuringUpdate := func(cfg string, before, after []string) []resource.TestStep {
+				update := integration.UpdateLeafStepWithPlanChecks(clusterAddr, cfg,
+					[]plancheck.PlanCheck{plancheck.ExpectKnownValue(clusterAddr, tc.leaf, listIs(before...))}, nil)
+				update.PreConfig = func() {
+					srv.Cluster.UpdateMutator = func(cl *controlplanev1.Cluster) { tc.set(cl, after...) }
+				}
+				return []resource.TestStep{
+					update,
+					integration.NoopReapplyStep(clusterAddr, cfg,
+						[]statecheck.StateCheck{statecheck.ExpectKnownValue(clusterAddr, tc.leaf, listIs(after...))}),
+				}
+			}
+			tags := func(v string) string { return fmt.Sprintf("tags = { step = %q }", v) }
+			ignore := fmt.Sprintf("lifecycle { ignore_changes = [%s] }", tc.attr)
+
+			steps := []resource.TestStep{integration.CreateStep(clusterAddr, tc.config(name, tc.block), nil)}
+			steps = append(steps, changeDuringUpdate(tc.config(name, tc.block, tags("connect")), nil, []string{"endpoint-a", "endpoint-b"})...)
+			steps = append(steps, changeDuringUpdate(tc.config(name, tc.block, tags("reorder")), []string{"endpoint-a", "endpoint-b"}, []string{"endpoint-b", "endpoint-a"})...)
+			steps = append(steps, changeDuringUpdate(tc.config(name, tc.block, tags("ignore"), ignore), []string{"endpoint-b", "endpoint-a"}, []string{"endpoint-c"})...)
+
+			resource.UnitTest(t, resource.TestCase{ProtoV6ProviderFactories: factories, Steps: steps})
+		})
+	}
+}
+
 // TestIntegration_Cluster_UpdateLeaf_KafkaAPI_SASL_Enabled toggles
 // kafka_api.sasl.enabled from false to true.
 func TestIntegration_Cluster_UpdateLeaf_KafkaAPI_SASL_Enabled(t *testing.T) {
